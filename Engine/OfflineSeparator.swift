@@ -85,7 +85,17 @@ final class OfflineSeparator: @unchecked Sendable {
                 }
                 // Usually already done: a few seconds of analysis against tens of separation.
                 let analysis = tempo.wait()
-                result.beats = analysis.beats
+                // Where Apple lost count for a moment, its beats are mended, and its bars moved onto them; then
+                // the tempo is evened out, the bars moving with their beats.
+                let beats = analysis.beats.map(BeatRepair.repair)
+                let bars = analysis.bars.map { BeatRepair.bars($0, on: beats ?? []) }
+                let even = beats.map { BeatSmoother.smooth(beats: $0, bars: bars ?? []) }
+                result.beats = even?.beats
+                result.bars = bars == nil ? nil : even?.bars ?? bars
+                if let found = analysis.beats?.count, let kept = beats?.count, found != kept {
+                    engineLog("studio: \(kept - found) beats mended")
+                }
+                addClick(to: &result, folder: folder)
                 state.withLock { $0 = JobState() }
                 finished(result)
                 emit(.stemsReady(result))
@@ -135,6 +145,27 @@ final class OfflineSeparator: @unchecked Sendable {
     }
 
     // MARK: On the `queue` queue
+
+    /// The click on the beats, one more file in the stems' folder; none without beats. A click left by an
+    /// earlier job of the same track goes, so a job without beats does not keep the old one. A click that cannot
+    /// be written is only missing: the stems are there.
+    private func addClick(to result: inout StemsResult, folder: URL) {
+        let url = folder.appending(path: Stem.click.fileName)
+        let written: ClickTrack.Written?
+        do {
+            written = try ClickTrack.write(beats: result.beats, bars: result.bars, matching: result.files, into: folder)
+        } catch {
+            engineLog("studio: click not written (\(error.code))")
+            written = nil
+        }
+        guard let click = written else {
+            try? FileManager.default.removeItem(at: url)
+            return
+        }
+        result.files[.click] = click.url.path
+        result.waveforms[.click] = click.peaks
+        engineLog(String(format: "studio: click on %d beats, %d bars", result.beats?.count ?? 0, result.bars?.count ?? 0))
+    }
 
     private func sidecarJob(level: StudioLevel) -> SidecarJob {
         SidecarJob(level: level, emit: emit,

@@ -1045,6 +1045,59 @@ struct StudioSessionTests {
         #expect(session.speed.percent == 50)
     }
 
+    // MARK: Click meter (Task 12.2)
+
+    private static let elevenSixteenths = ClickMeter(meter: Meter(beats: 11, unit: 16))
+
+    @Test func setClickMeterSendsTheCommand() {
+        var session = Self.ready()
+        #expect(session.clickMeter == .auto)
+        #expect(session.setClickMeter(Self.elevenSixteenths) == [.setClickMeter(Self.elevenSixteenths)])
+        #expect(session.setClickMeter(Self.elevenSixteenths) == [])
+        var empty = StudioSession()
+        #expect(empty.setClickMeter(Self.elevenSixteenths) == [])
+        session.engineStopped()
+        #expect(session.setClickMeter(.auto) == [])
+        #expect(session.clickMeter == .auto)
+    }
+
+    /// Like the speed: Change Model keeps it and sends it again, a new clip goes back to Auto, a new engine
+    /// gets it before Play.
+    @Test func clickMeterFollowsTheStems() throws {
+        var session = Self.ready()
+        session.setSpeed(Speed(percent: 75))
+        session.setClickMeter(Self.elevenSixteenths)
+        _ = session.changeModel(to: .intermediate)
+        #expect(session.handle(.stemsReady(Self.result("/m/a-int")), level: .base)
+            == [.setSpeed(percent: 75), .setClickMeter(Self.elevenSixteenths)])
+        session.engineStopped()
+        _ = session.play()
+        let commands = session.startCommands(mix: Self.mix, telemetry: false)
+        let meter = try #require(commands.firstIndex(of: .setClickMeter(Self.elevenSixteenths)))
+        #expect(meter < (try #require(commands.firstIndex(of: .player(.play)))))
+        _ = session.load(path: "/m/b.mp3", level: .base)
+        #expect(session.handle(.stemsReady(Self.result("/m/b")), level: .base) == [])
+        #expect(session.clickMeter == .auto)
+    }
+
+    /// The saved click follows the meter: another meter is another save.
+    @Test func otherClickMeterIsAnotherSave() {
+        var session = Self.ready()
+        session.markSaved("/m/a")
+        session.setClickMeter(Self.elevenSixteenths)
+        #expect(session.canSave)
+        session.markSaved("/m/a 2", clickMeter: Self.elevenSixteenths)
+        session.setClickMeter(.auto)
+        #expect(session.savedFolder == "/m/a")
+    }
+
+    @Test func lostStemsResetTheClickMeter() {
+        var session = Self.ready()
+        session.setClickMeter(Self.elevenSixteenths)
+        _ = session.handle(.failure(EngineFailure(.noStems)), level: .base)
+        #expect(session.clickMeter == .auto)
+    }
+
     // MARK: Key over the clip
 
     private static let am = MusicalKey(pitchClass: 9, mode: .minor)

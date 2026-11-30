@@ -138,6 +138,72 @@ enum Copy {
 
     static var speed: String { String(localized: "speed.label", defaultValue: "Speed") }
 
+    /// The box under the stems with transpose, speed and the click's settings (Gabriele, 30/11).
+    static var controls: String { String(localized: "controls.title", defaultValue: "Controls") }
+    /// For VoiceOver, on the box's header.
+    static var controlsExpanded: String { String(localized: "controls.expanded", defaultValue: "Open") }
+    static var controlsCollapsed: String { String(localized: "controls.collapsed", defaultValue: "Closed") }
+
+    /// The click's meter: a menu, or two fields, "7 / 8" (Gabriele, 30/11: "Metro" in Italian).
+    static var meter: String { String(localized: "meter.label", defaultValue: "Meter") }
+    /// In place of "Meter" after a number the fields refuse.
+    static var meterExample: String { String(localized: "meter.example", defaultValue: "For example 7/8") }
+    /// The menu's first item: back to the meter Apple found, "Auto (4/4)" (Gabriele, 30/11: like the tempo's Auto).
+    static func meterFromSong(_ meter: Meter) -> String {
+        let text = meter.text
+        return String(localized: "meter.fromSong", defaultValue: "Auto (\(text))")
+    }
+    /// The menu's last item: the two fields, for a meter the menu does not have.
+    static var meterOther: String { String(localized: "meter.other", defaultValue: "Other meter…") }
+    /// The switch that turns the accent on the first click of the bar on and off.
+    static var meterAccent: String { String(localized: "meter.accent", defaultValue: "Accent on the first beat") }
+    /// For VoiceOver, on the two fields.
+    static var meterBeats: String { String(localized: "meter.beats", defaultValue: "Beats per bar") }
+    static var meterUnit: String { String(localized: "meter.unit", defaultValue: "Beat unit") }
+    /// The click's tempo: − and + around the BPM, and "Auto" lit while it follows Apple's beats.
+    static var clickTempo: String { String(localized: "clickTempo.label", defaultValue: "Tempo") }
+    /// "Tempo" and a dotted quarter in 6/8: the note the BPM count (Gabriele, 30/11). The glyphs of the Musical
+    /// Symbols block, which the system font draws alike (U+2669 and U+266A come from another font, the dot far from
+    /// the note).
+    static func clickTempo(_ meter: Meter) -> String {
+        let glyphs: [Int: String] = [0: "\u{1D15C}", 1: "\u{1D15D}", 2: "\u{1D15E}", 4: "\u{1D15F}", 8: "\u{1D160}",
+                                     16: "\u{1D161}", 32: "\u{1D162}"]
+        guard let glyph = glyphs[meter.beatNote.value] else { return clickTempo }
+        return "\(clickTempo) \(glyph)\(meter.beatNote.dotted ? "." : "")"
+    }
+    /// For VoiceOver: "Tempo, dotted quarter note".
+    static func clickTempoSpoken(_ meter: Meter) -> String {
+        let note: String
+        switch meter.beatNote.value {
+        case 0: note = String(localized: "note.breve", defaultValue: "breve")
+        case 1: note = String(localized: "note.whole", defaultValue: "whole note")
+        case 2: note = String(localized: "note.half", defaultValue: "half note")
+        case 4: note = String(localized: "note.quarter", defaultValue: "quarter note")
+        case 8: note = String(localized: "note.eighth", defaultValue: "eighth note")
+        case 16: note = String(localized: "note.sixteenth", defaultValue: "sixteenth note")
+        default: note = String(localized: "note.thirtySecond", defaultValue: "thirty-second note")
+        }
+        let tempo = clickTempo
+        guard meter.beatNote.dotted else { return String(localized: "clickTempo.spoken", defaultValue: "\(tempo), \(note)") }
+        return String(localized: "clickTempo.spokenDotted", defaultValue: "\(tempo), dotted \(note)")
+    }
+    static var clickTempoAuto: String { String(localized: "clickTempo.auto", defaultValue: "Auto") }
+    /// After the click's BPM; the same in every language.
+    static let bpmUnit = "BPM"
+    /// For VoiceOver, on the − and + of every control.
+    static var lower: String { String(localized: "controls.lower", defaultValue: "Lower") }
+    static var raise: String { String(localized: "controls.raise", defaultValue: "Raise") }
+    /// In place of "Click tempo" after a value the field refuses.
+    static var clickTempoRange: String {
+        let low = String(Int(ClickMeter.bpmRange.lowerBound))
+        let high = String(Int(ClickMeter.bpmRange.upperBound))
+        return String(localized: "clickTempo.range", defaultValue: "From \(low) to \(high) BPM")
+    }
+    /// 92 or 92.5, in the user's region.
+    static func clickBPM(_ bpm: Double) -> String {
+        bpm.formatted(.number.precision(.fractionLength(0...1)))
+    }
+
     /// In place of "Speed" after a value the field refuses.
     static var speedRange: String {
         let low = speedValue(Speed(percent: Speed.range.lowerBound))
@@ -257,6 +323,7 @@ enum Copy {
         case .other: String(localized: "stem.other", defaultValue: "Other")
         case .piano: String(localized: "stem.piano", defaultValue: "Piano")
         case .guitar: String(localized: "stem.guitar", defaultValue: "Guitar")
+        case .click: String(localized: "stem.click", defaultValue: "Click")
         }
     }
 
@@ -308,6 +375,7 @@ enum Copy {
         case .other: String(localized: "file.other", defaultValue: "other.wav")
         case .piano: String(localized: "file.piano", defaultValue: "piano.wav")
         case .guitar: String(localized: "file.guitar", defaultValue: "guitar.wav")
+        case .click: String(localized: "file.click", defaultValue: "click.wav")
         }
     }
 

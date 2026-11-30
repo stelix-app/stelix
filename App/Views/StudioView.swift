@@ -178,17 +178,35 @@ struct StudioView: View {
                     stems(result)
                     // Under the last stem, above play and "to the start", as in Live (Gabriele, 13/11).
                     // The tempo that is heard: the track's times the speed.
-                    MusicRow(bpm: result.bpm(at: studio.position).map { $0 * studio.speed.factor },
-                             key: result.key(at: studio.position)?.transposed(by: studio.transpose.semitones),
-                             showsAnalysis: MusicRow.analysisAvailable,
-                             transpose: studio.transpose,
-                             onRaise: { studio.raiseTranspose() },
-                             onLower: { studio.lowerTranspose() },
-                             onSet: { studio.setTranspose($0) })
-                    SpeedRow(speed: studio.speed,
-                             onRaise: { studio.raiseSpeed() },
-                             onLower: { studio.lowerSpeed() },
-                             onSet: { studio.setSpeed($0) })
+                    ControlsSection(bpm: result.bpm(at: studio.position).map { $0 * studio.speed.factor },
+                                    key: result.key(at: studio.position)?.transposed(by: studio.transpose.semitones)) {
+                        HStack(alignment: .top, spacing: Tokens.spaceS) {
+                            StepperControl(label: Copy.transpose, rangeLabel: Copy.transposeRange,
+                                           value: studio.transpose, format: Copy.transposeValue,
+                                           parse: { Transpose(typed: $0) }, spoken: Copy.transposeSpoken,
+                                           canRaise: studio.transpose.canRaise, canLower: studio.transpose.canLower,
+                                           onRaise: { studio.raiseTranspose() }, onLower: { studio.lowerTranspose() },
+                                           onSet: { studio.setTranspose($0) })
+                            StepperControl(label: Copy.speed, rangeLabel: Copy.speedRange,
+                                           value: studio.speed, format: Copy.speedValue,
+                                           parse: { Speed(typed: $0) }, spoken: Copy.speedSpoken,
+                                           canRaise: studio.speed.canRaise, canLower: studio.speed.canLower,
+                                           onRaise: { studio.raiseSpeed() }, onLower: { studio.lowerSpeed() },
+                                           onSet: { studio.setSpeed($0) })
+                        }
+                        if result.tracks.contains(.click) {
+                            ClickControls(meter: studio.shownMeter(result), detected: studio.detectedMeter(result),
+                                          fromSong: studio.clickMeter.meter == nil,
+                                          accent: studio.clickMeter.accent,
+                                          bpm: studio.shownClickBPM(result), auto: studio.clickMeter.bpm == nil,
+                                          onMeter: { studio.setMeter($0) },
+                                          onMeterFromSong: { studio.resetMeter() },
+                                          onAccent: { studio.setAccent($0) },
+                                          onAuto: { studio.setClickManual(false, result: result) },
+                                          onStep: { studio.stepClickBPM(up: $0, result: result) },
+                                          onBPM: { studio.setClickBPM(heard: $0) })
+                        }
+                    }
                     AnalysisNotice()
                     SoloHint()
                 }
@@ -229,7 +247,8 @@ struct StudioView: View {
 
     private func stems(_ result: StemsResult) -> some View {
         VStack(alignment: .leading, spacing: Tokens.spaceS) {
-            ForEach(Array(Stem.studio.enumerated()), id: \.element) { index, stem in
+            // The click, when the clip has one, last (Gabriele, 30/11): the mix has it only then.
+            ForEach(Array(Stem.studioTracks.enumerated()), id: \.element) { index, stem in
                 if let control = studio.mix.controls[stem] {
                     VStack(alignment: .leading, spacing: 0) {
                         StemRow(
@@ -243,7 +262,7 @@ struct StudioView: View {
                             },
                             onVolume: { studio.setVolume(stem, $0) })
                         StemWaveform(
-                            peaks: result.waveforms[stem] ?? [],
+                            peaks: stem == .click ? studio.clickPeaks(result) : result.waveforms[stem] ?? [],
                             progress: result.duration > 0 ? studio.position / result.duration : 0,
                             color: stem.color,
                             enabled: control.enabled,

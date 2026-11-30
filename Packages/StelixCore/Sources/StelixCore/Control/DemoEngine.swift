@@ -92,7 +92,7 @@ public final class DemoEngine: EngineConnection {
             emitPlayer(playing: false)
         case .setTelemetry(let on):
             playback.withLock { $0.telemetry = on }
-        case .setLiveLevel, .setMix, .clearStudio, .setTranspose, .setSpeed, .scanKeys:
+        case .setLiveLevel, .setMix, .clearStudio, .setTranspose, .setSpeed, .setClickMeter, .scanKeys:
             break
         }
     }
@@ -145,9 +145,11 @@ public final class DemoEngine: EngineConnection {
             guard await pause(statsInterval) else { return }
         }
         let folder = (source as NSString).deletingLastPathComponent
-        let waveforms = Dictionary(uniqueKeysWithValues: Stem.studio.enumerated().map { index, stem in
+        var waveforms = Dictionary(uniqueKeysWithValues: Stem.studio.enumerated().map { index, stem in
             (stem, (0..<600).map { i in Float(0.5 + 0.4 * sin(Double(i) / Double(12 + index * 5))) })
         })
+        // A click at 120 BPM: a tick every 30 bins, louder on the first of each 4.
+        waveforms[.click] = (0..<600).map { i in i % 30 == 0 ? (i % 120 == 0 ? 0.7 : 0.5) : 0 }
         running.withLock { $0 = nil }
         stopPlaying(emit: false)
         playback.withLock {
@@ -156,7 +158,7 @@ public final class DemoEngine: EngineConnection {
         }
         continuation.yield(.stemsReady(StemsResult(
             folder: folder,
-            files: Dictionary(uniqueKeysWithValues: Stem.studio.map { ($0, $0.fileName) }),
+            files: Dictionary(uniqueKeysWithValues: Stem.studioTracks.map { ($0, $0.fileName) }),
             duration: 10,
             waveforms: waveforms)))
     }
@@ -180,7 +182,7 @@ public final class DemoEngine: EngineConnection {
                     return
                 }
                 if telemetry {
-                    continuation.yield(.levels(Dictionary(uniqueKeysWithValues: Stem.studio.enumerated().map { i, stem in
+                    continuation.yield(.levels(Dictionary(uniqueKeysWithValues: Stem.studioTracks.enumerated().map { i, stem in
                         (stem, Float(0.4 + 0.3 * sin(position * 4 + Double(i))))
                     })))
                 }

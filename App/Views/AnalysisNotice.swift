@@ -11,7 +11,7 @@ struct AnalysisNotice: View {
     /// Before macOS 27; on macOS 27 too with `STELIX_SHOW_MACOS27_NOTICE=1`, to see it.
     static var applies: Bool {
         if ProcessInfo.processInfo.environment["STELIX_SHOW_MACOS27_NOTICE"] == "1" { return true }
-        return !MusicRow.analysisAvailable
+        return !MusicAnalysis.available
     }
 
     var body: some View {

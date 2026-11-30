@@ -299,6 +299,76 @@ import UniformTypeIdentifiers
     func lowerSpeed() { send(session.setSpeed(session.speed.lowered())) }
     func setSpeed(_ value: Speed) { send(session.setSpeed(value)) }
 
+    var clickMeter: ClickMeter { session.clickMeter }
+
+    /// The meter shown in the two fields: the typed one, or the one Apple found.
+    func shownMeter(_ result: StemsResult) -> Meter {
+        session.clickMeter.meter ?? Meter.detected(beats: result.beats ?? [], bars: result.bars)
+    }
+
+    /// The meter Apple found: the menu's first item.
+    func detectedMeter(_ result: StemsResult) -> Meter {
+        Meter.detected(beats: result.beats ?? [], bars: result.bars)
+    }
+
+    /// A meter from the menu or the two fields.
+    func setMeter(_ meter: Meter) {
+        send(session.setClickMeter(ClickMeter(meter: meter, bpm: session.clickMeter.bpm, accent: session.clickMeter.accent)))
+    }
+
+    /// Back to the meter Apple found.
+    func resetMeter() {
+        send(session.setClickMeter(ClickMeter(meter: nil, bpm: session.clickMeter.bpm, accent: session.clickMeter.accent)))
+    }
+
+    /// The tempo's − and +: the next whole BPM as heard; from Auto, a fixed tempo starting there.
+    func stepClickBPM(up: Bool, result: StemsResult) {
+        setClickBPM(heard: ClickMeter.step(heard: shownClickBPM(result) ?? 120, up: up))
+    }
+
+    /// The tempo the click field shows, in the meter's beat (the dotted quarter in 6/8) and as it is heard (times
+    /// the speed): the Manual one, or in Auto Apple's counted in that beat; `nil` without beats.
+    func shownClickBPM(_ result: StemsResult) -> Double? {
+        (session.clickMeter.bpm ?? autoClickBPM(result)).map { $0 * session.speed.factor }
+    }
+
+    private func autoClickBPM(_ result: StemsResult) -> Double? {
+        ClickTrack.autoBPM(beats: result.beats ?? [], bars: result.bars, meter: session.clickMeter.meter)
+    }
+
+    /// Auto or Manual. Manual starts from Apple's tempo in the meter's beat (120 without one): the same clicks.
+    func setClickManual(_ manual: Bool, result: StemsResult) {
+        let bpm = manual ? (session.clickMeter.bpm ?? autoClickBPM(result) ?? 120) : nil
+        send(session.setClickMeter(ClickMeter(meter: session.clickMeter.meter, bpm: bpm, accent: session.clickMeter.accent)))
+    }
+
+    /// A Manual tempo as heard: the track's is that divided by the speed.
+    func setClickBPM(heard: Double) {
+        send(session.setClickMeter(ClickMeter(meter: session.clickMeter.meter, bpm: heard / session.speed.factor,
+                                              accent: session.clickMeter.accent)))
+    }
+
+    /// The accent on the first click of the bar, on or off.
+    func setAccent(_ on: Bool) {
+        let meter = session.clickMeter
+        send(session.setClickMeter(ClickMeter(meter: meter.meter, bpm: meter.bpm, accent: on)))
+    }
+
+    /// The click's waveform for the meter and tempo chosen: Auto is the file's; the others are drawn from their
+    /// clicks, once per clip and choice.
+    func clickPeaks(_ result: StemsResult) -> [Float] {
+        let meter = session.clickMeter
+        guard !meter.isAuto, let beats = result.beats else { return result.waveforms[.click] ?? [] }
+        if let cached = clickPeaksCache, cached.folder == result.folder, cached.meter == meter { return cached.peaks }
+        let rate = 44_100.0
+        let hits = ClickTrack.hits(beats: beats, bars: result.bars, meter: meter, duration: result.duration, sampleRate: rate)
+        let peaks = ClickTrack.peaks(hits, frames: Int(result.duration * rate))
+        clickPeaksCache = (result.folder, meter, peaks)
+        return peaks
+    }
+
+    @ObservationIgnored private var clickPeaksCache: (folder: String, meter: ClickMeter, peaks: [Float])?
+
     func apply(_ preset: Preset) {
         soloMemory.forget()
         mix = mix.applying(preset)
@@ -327,6 +397,7 @@ import UniformTypeIdentifiers
         saving = true
         let transpose = session.transpose
         let speed = session.speed
+        let clickMeter = session.clickMeter
         let cancel = SaveCancel()
         saveCancel = cancel
         saveProgress = transpose.isOff && speed.isNormal ? nil : 0
@@ -359,7 +430,7 @@ import UniformTypeIdentifiers
                     return .success(try StemSaver.save(result, recording: recording, sourceName: sourceName, date: date,
                                                        names: { names[$0] ?? $0.fileName }, recordingName: recordingName,
                                                        provenance: provenance, transpose: transpose, speed: speed,
-                                                       cancel: cancel, progress: progress))
+                                                       clickMeter: clickMeter, cancel: cancel, progress: progress))
                 } catch is CancellationError {
                     return nil
                 } catch {
@@ -375,7 +446,8 @@ import UniformTypeIdentifiers
             // Other stems have arrived in the meantime: these are no longer the ones to save.
             guard self.session.result == result else { return }
             switch saved {
-            case .success(let folder): self.session.markSaved(folder.path, transpose: transpose, speed: speed)
+            case .success(let folder):
+                self.session.markSaved(folder.path, transpose: transpose, speed: speed, clickMeter: clickMeter)
             case .failure(let failure): self.session.fail(failure.message)
             }
         }
@@ -546,6 +618,8 @@ import UniformTypeIdentifiers
     private func adoptedStems() {
         levels = [:]
         changingModel = false
+        // The click comes in off with the first clip that has one, and goes with a clip that has none.
+        if let result = session.result { mix = mix.fitting(result.tracks) }
         // New stems: the switches from before a solo belong to the old ones.
         soloMemory.forget()
         // The picker and the preference follow the level the stems were made with.

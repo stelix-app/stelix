@@ -18,6 +18,11 @@ enum Tokens {
     static let radiusPanel: CGFloat = 20
     static let radiusBanner: CGFloat = 12
     static let rowHeight: CGFloat = 28
+
+    /// The "Controls" box under the stems and its capsules.
+    static let radiusControls: CGFloat = 16
+    static let controlHeight: CGFloat = 28
+    static let controlLabelHeight: CGFloat = 14
 }
 
 enum Typography {
@@ -29,6 +34,16 @@ enum Typography {
     static let liveStatus = Font.system(size: 17, weight: .medium)
     static let stat = Font.caption.monospacedDigit()
     static let footer = Font.callout
+
+    /// The "Controls" box: a control's name above it, its value, the click's group name and the accent's line.
+    static let controlLabel = Font.subheadline
+    static let controlValue = Font.body.weight(.semibold).monospacedDigit()
+    static let controlSuffix = Font.caption.weight(.medium)
+    static let controlArrow = Font.system(size: 11, weight: .semibold)
+    static let controlChevron = Font.system(size: 9, weight: .semibold)
+    static let controlChip = Font.system(size: 9, weight: .semibold)
+    static let controlGroup = Font.callout.weight(.semibold)
+    static let controlText = Font.callout
 }
 
 extension Stem {
@@ -41,6 +56,8 @@ extension Stem {
         case .other: .teal
         case .piano: .yellow
         case .guitar: .green
+        // Wood, like its sound; the other system colors are taken or too close to one that is.
+        case .click: .brown
         }
     }
 }

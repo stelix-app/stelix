@@ -106,8 +106,10 @@ enum TempoAnalysis {
         try await withTaskCancellationHandler {
             let result = try await session.analyze(for: key ? [.rhythm, .key] : [.rhythm])
             let beats = result.rhythm?.beats.map(\.seconds).filter(\.isFinite)
+            // The starts of the bars, each on a beat (measured on 30/11): the click's accents.
+            let bars = result.rhythm?.bars.map(\.seconds).filter(\.isFinite)
             let spans = result.key.map { $0.ranges.compactMap(KeySpan.init(apple:)) }
-            return MusicAnalysis(beats: beats, keys: spans?.isEmpty == false ? spans : nil)
+            return MusicAnalysis(beats: beats, bars: bars, keys: spans?.isEmpty == false ? spans : nil)
         } onCancel: {
             Task { await session.cancel() }
         }
@@ -120,7 +122,7 @@ extension TempoAnalysis {
         try await withTaskCancellationHandler {
             let result = try await session.analyze(for: [.key])
             let spans = result.key.map { $0.ranges.compactMap(KeySpan.init(apple:)) }
-            return MusicAnalysis(beats: nil, keys: spans?.isEmpty == false ? spans : nil)
+            return MusicAnalysis(beats: nil, bars: nil, keys: spans?.isEmpty == false ? spans : nil)
         } onCancel: {
             Task { await session.cancel() }
         }
@@ -130,6 +132,7 @@ extension TempoAnalysis {
 /// What one analysis found; `nil` where it found nothing.
 struct MusicAnalysis: Sendable {
     var beats: [Double]?
+    var bars: [Double]?
     var keys: [KeySpan]?
 }
 

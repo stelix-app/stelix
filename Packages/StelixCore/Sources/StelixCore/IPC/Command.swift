@@ -32,6 +32,9 @@ public enum Command: Codable, Sendable, Equatable {
     /// The Studio's speed, from 50 to 150 percent (`Speed.range`); 100 is the track as it is. Only the
     /// Studio player takes it.
     case setSpeed(percent: Int)
+    /// How the Studio's click counts: its meter (Apple's, or typed) and its tempo (Auto, Apple's beats, or a
+    /// Manual BPM). Only the Studio player takes it.
+    case setClickMeter(ClickMeter)
     /// A new Studio engine goes on with the key windows of the stems in `folder` that `done` does not have,
     /// from their source at `path` (`KeyScan`).
     case scanKeys(path: String, folder: String, done: KeyScan?)

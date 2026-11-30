@@ -37,6 +37,9 @@ final class StudioPlayer: @unchecked Sendable {
     private var lastPosition: AVAudioFramePosition = 0
     private var playing = false
     private var mix = StemMix.allOn(Stem.studio)
+    /// The beats and bars of the loaded stems, for the clicks of another meter.
+    private var beats: [Double] = []
+    private var bars: [Double]?
     private var telemetry = false
     private var timer: DispatchSourceTimer?
     private var ticks = 0
@@ -140,6 +143,24 @@ final class StudioPlayer: @unchecked Sendable {
         }
     }
 
+    /// The clicks of another meter. Playing, a short restart from the same point, like a new speed: the node
+    /// plays clicks scheduled ahead. Without stems or a click: nothing.
+    func setClickMeter(_ meter: ClickMeter) {
+        queue.async { [self] in
+            guard let graph, graph.nodes[.click] != nil else { return }
+            graph.setClicks(ClickTrack.hits(beats: beats, bars: bars, meter: meter,
+                                            duration: Double(graph.lengthFrames) / sampleRate, sampleRate: sampleRate))
+            guard playing else { return }
+            fadeOut()
+            let here = position
+            for node in nodes.values { node.stop() }
+            playing = false
+            startFrame = here
+            play()
+            emitState()
+        }
+    }
+
     /// Stops the engine, applies `change` to the graph, starts again from the same point, playing if it was.
     private func rewire(_ change: () -> Void) {
         guard let engine else { return }
@@ -172,14 +193,18 @@ final class StudioPlayer: @unchecked Sendable {
     private func build(_ result: StemsResult) throws(EngineFailure) {
         let engine = AVAudioEngine()
         var files: [Stem: AVAudioFile] = [:]
-        for stem in Stem.studio {
+        for stem in Stem.studioTracks {
             guard let path = result.files[stem] else { continue }
             guard let file = try? AVAudioFile(forReading: URL(fileURLWithPath: path)) else {
                 throw EngineFailure(.stemUnreadable, detail: stem.rawValue)
             }
             files[stem] = file
         }
-        let graph = try StudioGraph(engine: engine, files: files)
+        // The click plays these one by one, made for the speed (`StudioGraph`); Auto until the app sends a meter.
+        beats = result.beats ?? []
+        bars = result.bars
+        let clicks = ClickTrack.hits(beats: beats, bars: bars, sampleRate: files[.click]?.processingFormat.sampleRate ?? 44_100)
+        let graph = try StudioGraph(engine: engine, files: files, clicks: clicks)
         let length = graph.lengthFrames
         sampleRate = graph.sampleRate
         self.graph = graph

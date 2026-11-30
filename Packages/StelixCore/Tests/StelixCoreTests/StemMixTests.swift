@@ -116,4 +116,66 @@ struct StemMixTests {
         #expect(Stem.studio == [.vocals, .piano, .guitar, .bass, .drums, .other])
         #expect(Stem.guitar.fileName == "guitar.wav")
     }
+
+    // MARK: The click (Task 12.2)
+
+    @Test func clickIsLastOfTheStudioTracksAndFollowsTheDrums() {
+        #expect(Stem.studioTracks == Stem.studio + [.click])
+        #expect(Stem.click.fileName == "click.wav")
+        #expect(Stem.studioTracks.filter(\.followsDrums) == [.drums, .click])
+    }
+
+    /// A clip with a click: it comes in off at 100%, the stems keep their state.
+    @Test func fittingAddsTheClickOff() {
+        var mix = StemMix.allOn(Stem.studio)
+        mix.controls[.bass]?.volume = 0.4
+        let fitted = mix.fitting(Stem.studioTracks)
+        #expect(fitted.controls[.click] == StemControl(enabled: false, volume: 1))
+        #expect(fitted.controls[.bass]?.volume == 0.4)
+        #expect(fitted.controls.count == 7)
+    }
+
+    /// The click's state stays from a clip to the next; a clip without one takes it away.
+    @Test func fittingKeepsTheClickOrTakesItAway() {
+        var mix = StemMix.allOn(Stem.studio).fitting(Stem.studioTracks)
+        mix.controls[.click] = StemControl(enabled: true, volume: 0.3)
+        #expect(mix.fitting(Stem.studioTracks).controls[.click] == StemControl(enabled: true, volume: 0.3))
+        let without = mix.fitting(Stem.studio)
+        #expect(without.controls[.click] == nil)
+        #expect(without.matchingPreset == .all)
+    }
+
+    /// Like any other stem (Gabriele, 30/11): the presets and the solos turn it on and off.
+    @Test func presetsAndSolosTouchTheClick() {
+        let mix = StemMix.allOn(Stem.studio).fitting(Stem.studioTracks)
+        #expect(mix.matchingPreset == nil)
+        #expect(mix.applying(.all).controls[.click]?.enabled == true)
+        #expect(mix.applying(.noVoice).controls[.click]?.enabled == true)
+        #expect(mix.applying(.all).applying(.soloVoice).controls[.click]?.enabled == false)
+        #expect(mix.applying(.all).soloing(.guitar).controls[.click]?.enabled == false)
+        let click = mix.soloing(.click)
+        #expect(click.soloStem == .click)
+        #expect(click.controls.filter { $0.value.enabled }.keys.sorted { $0.rawValue < $1.rawValue } == [.click])
+    }
+
+    /// The tracks a clip has, in UI order: the click last, only with its file.
+    @Test func resultTracksInOrder() {
+        var files = Dictionary(uniqueKeysWithValues: Stem.studio.map { ($0, "/f/\($0.fileName)") })
+        #expect(StemsResult(folder: "/f", files: files, duration: 1, waveforms: [:]).tracks == Stem.studio)
+        files[.click] = "/f/click.wav"
+        #expect(StemsResult(folder: "/f", files: files, duration: 1, waveforms: [:]).tracks == Stem.studioTracks)
+    }
+
+    /// BPM and key hide on silence: the click is never silent and does not count.
+    @Test func silenceIgnoresTheClick() {
+        let quiet = [Float](repeating: 0, count: 600)
+        var waveforms = Dictionary(uniqueKeysWithValues: Stem.studio.map { ($0, quiet) })
+        waveforms[.click] = [Float](repeating: 0.5, count: 600)
+        let beats = stride(from: 0.0, to: 60, by: 0.5).map { $0 }
+        let result = StemsResult(folder: "/f", files: [:], duration: 60, waveforms: waveforms, beats: beats)
+        #expect(result.bpm(at: 30) == nil)
+        waveforms[.drums] = [Float](repeating: 0.5, count: 600)
+        let loud = StemsResult(folder: "/f", files: [:], duration: 60, waveforms: waveforms, beats: beats)
+        #expect(loud.bpm(at: 30) != nil)
+    }
 }

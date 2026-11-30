@@ -47,15 +47,22 @@ struct LiveView: View {
                             onVolume: { live.setVolume(stem, $0) })
                     }
                 }
-                // Directly under the last stem (Gabriele, 13/11): tempo and key on the left where the analysis
-                // exists, the transpose on the right everywhere.
-                MusicRow(bpm: phase == .running ? live.tempo : nil,
-                         key: phase == .running ? live.key?.transposed(by: live.transpose.semitones) : nil,
-                         showsAnalysis: MusicRow.analysisAvailable,
-                         transpose: live.transpose,
-                         onRaise: { live.raiseTranspose() },
-                         onLower: { live.lowerTranspose() },
-                         onSet: { live.setTranspose($0) })
+                // Directly under the last stem (Gabriele, 13/11), the Studio's box: tempo and key where the analysis
+                // exists, the transpose everywhere, as wide as the Studio's.
+                ControlsSection(bpm: phase == .running ? live.tempo : nil,
+                                key: phase == .running ? live.key?.transposed(by: live.transpose.semitones) : nil) {
+                    HStack(alignment: .top, spacing: Tokens.spaceS) {
+                        StepperControl(label: Copy.transpose, rangeLabel: Copy.transposeRange,
+                                       value: live.transpose, format: Copy.transposeValue,
+                                       parse: { Transpose(typed: $0) }, spoken: Copy.transposeSpoken,
+                                       canRaise: live.transpose.canRaise, canLower: live.transpose.canLower,
+                                       onRaise: { live.raiseTranspose() }, onLower: { live.lowerTranspose() },
+                                       onSet: { live.setTranspose($0) })
+                        Color.clear
+                            .frame(height: 0)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
                 AnalysisNotice()
                 SoloHint()
             }

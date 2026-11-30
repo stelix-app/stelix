@@ -45,6 +45,7 @@ struct StemIcon: View {
         case .vocals: symbol("microphone.fill", size: size)
         case .piano: symbol("pianokeys", size: size)
         case .other: symbol("music.note", size: size)
+        case .click: symbol("metronome.fill", size: size)
         }
     }
 

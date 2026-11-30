@@ -62,15 +62,18 @@ public struct StudioSession: Sendable, Equatable {
     public private(set) var stemsLevel: StudioLevel?
     /// The folder in `~/Music/Stelix` where these stems were saved at the current transpose and speed;
     /// `nil` until saved at those values. Another transpose or speed is another save, in a new folder.
-    public var savedFolder: String? { savedFolders[SaveKey(transpose, speed)] }
+    public var savedFolder: String? { savedFolders[SaveKey(transpose, speed, clickMeter)] }
     /// The saved folders of these stems, by semitones and speed.
     private var savedFolders: [SaveKey: String] = [:]
     private struct SaveKey: Hashable, Sendable {
         let semitones: Int
         let percent: Int
-        init(_ transpose: Transpose, _ speed: Speed) {
+        /// The saved click follows it.
+        let clickMeter: ClickMeter
+        init(_ transpose: Transpose, _ speed: Speed, _ clickMeter: ClickMeter) {
             semitones = transpose.semitones
             percent = speed.percent
+            self.clickMeter = clickMeter
         }
     }
     /// The peaks of the recording in progress, at most `waveCap`, the most recent at the end.
@@ -80,6 +83,8 @@ public struct StudioSession: Sendable, Equatable {
     public private(set) var transpose: Transpose = .off
     /// The speed of the open clip: the same life as `transpose`.
     public private(set) var speed: Speed = .normal
+    /// How the click of the open clip counts: the same life as `transpose`.
+    public private(set) var clickMeter: ClickMeter = .auto
 
     /// The job to redo with Retry; `nil` if what failed was not a job (the player).
     private var retryJob: Job?
@@ -209,10 +214,20 @@ public struct StudioSession: Sendable, Equatable {
         return awaitingEngine ? [] : [.setSpeed(percent: value.percent)]
     }
 
-    /// `transpose` and `speed`: the values the save started with, which the user may have changed meanwhile.
-    public mutating func markSaved(_ folder: String, transpose: Transpose? = nil, speed: Speed? = nil) {
+    /// Like `setTranspose`.
+    @discardableResult
+    public mutating func setClickMeter(_ value: ClickMeter) -> [Command] {
+        guard result != nil, value != clickMeter else { return [] }
+        clickMeter = value
+        return awaitingEngine ? [] : [.setClickMeter(value)]
+    }
+
+    /// `transpose`, `speed` and `clickMeter`: the values the save started with, which the user may have changed
+    /// meanwhile.
+    public mutating func markSaved(_ folder: String, transpose: Transpose? = nil, speed: Speed? = nil,
+                                   clickMeter: ClickMeter? = nil) {
         guard result != nil else { return }
-        savedFolders[SaveKey(transpose ?? self.transpose, speed ?? self.speed)] = folder
+        savedFolders[SaveKey(transpose ?? self.transpose, speed ?? self.speed, clickMeter ?? self.clickMeter)] = folder
     }
 
     /// The space bar: only where the play button is, with the stems ready.
@@ -353,6 +368,7 @@ public struct StudioSession: Sendable, Equatable {
             if jobIsNewClip {
                 transpose = .off
                 speed = .normal
+                clickMeter = .auto
             }
             position = 0
             pendingSeek = nil
@@ -424,6 +440,7 @@ public struct StudioSession: Sendable, Equatable {
             savedFolders = [:]
             transpose = .off
             speed = .normal
+            clickMeter = .auto
         }
         retryJob = nil
         stage = .failed(failure)
@@ -431,10 +448,12 @@ public struct StudioSession: Sendable, Equatable {
 
     // MARK: - Supporto
 
-    /// The transpose and the speed for a player that has just loaded the stems (at 0 semitones and 100%).
+    /// The transpose, the speed and the click's meter for a player that has just loaded the stems (at 0
+    /// semitones, 100% and Auto).
     private var soundCommands: [Command] {
         (transpose.isOff ? [] : [.setTranspose(semitones: transpose.semitones)])
             + (speed.isNormal ? [] : [.setSpeed(percent: speed.percent)])
+            + (clickMeter.isAuto ? [] : [.setClickMeter(clickMeter)])
     }
 
     /// The key windows a new engine still has to analyze, from the clip's source: none when the scan is

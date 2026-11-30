@@ -21,22 +21,32 @@ public enum StemSaver {
     /// than 100% the folder carries it too, after the semitones, and all 6 stems go through it, the drums with
     /// 0 semitones; the recording is still copied as it is. `progress` gets 0...1 at most every 1%, ending
     /// at 1; `cancel` stops it with `CancellationError`, and the folder goes as after any error.
+    ///
+    /// The click, when the clip has one, is always saved too (Gabriele, 30/11), like the drums: never transposed.
+    /// With the beats it is made again from them, for `clickMeter` and at the speed, not stretched, which would
+    /// smear it; without them its file is copied or stretched. No provenance: no model made it.
     public static func save(_ result: StemsResult, recording: URL?, sourceName: String?,
                             root: URL = StudioFolder.defaultRoot, date: Date,
                             names: (Stem) -> String, recordingName: String,
                             provenance: StemProvenance? = nil, transpose: Transpose = .off,
-                            speed: Speed = .normal, cancel: SaveCancel? = nil,
+                            speed: Speed = .normal, clickMeter: ClickMeter = .auto, cancel: SaveCancel? = nil,
                             progress: (@Sendable (Double) -> Void)? = nil) throws -> URL {
         let fm = FileManager.default
         let folder = try StudioFolder.make(root: root, date: date, sourceName: sourceName, transpose: transpose,
                                            speed: speed)
         do {
             var shifted: [Shift] = []
-            for stem in Stem.studio {
-                guard let path = result.files[stem] else { throw CocoaError(.fileNoSuchFile) }
+            for stem in Stem.studioTracks {
+                guard let path = result.files[stem] else {
+                    if stem == .click { continue }
+                    throw CocoaError(.fileNoSuchFile)
+                }
                 let saved = folder.appending(path: names(stem))
-                let semitones = stem == .drums ? 0 : transpose.semitones
-                if semitones == 0 && speed.isNormal {
+                let semitones = stem.followsDrums ? 0 : transpose.semitones
+                if stem == .click, let beats = result.beats, !beats.isEmpty {
+                    try writeClick(beats: beats, bars: result.bars, meter: clickMeter, like: URL(fileURLWithPath: path),
+                                   speed: speed, to: saved)
+                } else if semitones == 0 && speed.isNormal {
                     try fm.copyItem(at: URL(fileURLWithPath: path), to: saved)
                 } else {
                     shifted.append(Shift(source: URL(fileURLWithPath: path), saved: saved, semitones: semitones))
@@ -59,6 +69,21 @@ public enum StemSaver {
             throw error
         }
         return folder
+    }
+
+    /// The click for `meter` at `speed`: every click `1 ÷ factor` later, as long as a stretched stem
+    /// (`round(frames ÷ factor)`).
+    private static func writeClick(beats: [Double], bars: [Double]?, meter: ClickMeter, like source: URL, speed: Speed,
+                                   to saved: URL) throws {
+        let file = try AVAudioFile(forReading: source)
+        let rate = file.processingFormat.sampleRate
+        let frames = Int((Double(file.length) / speed.factor).rounded())
+        let hits = ClickTrack.hits(beats: beats, bars: bars, meter: meter, duration: Double(file.length) / rate,
+                                   sampleRate: rate).map {
+            ClickTrack.Hit(frame: Int((Double($0.frame) / speed.factor).rounded()), accent: $0.accent)
+        }
+        try StemFiles.writeWAV(ClickTrack.render(hits, frames: frames, sampleRate: rate), frames: frames, sampleRate: rate,
+                               to: saved)
     }
 
     private struct Shift {

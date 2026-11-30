@@ -23,6 +23,11 @@ public struct StemControl: Codable, Sendable, Equatable {
         self.enabled = enabled
         self.volume = volume
     }
+
+    /// How a track first comes in: on at 100%, the click off (a metronome is asked for, never imposed).
+    public static func initial(_ stem: Stem) -> StemControl {
+        StemControl(enabled: stem != .click, volume: 1)
+    }
 }
 
 /// The mixer state: for each stem present, on or off and volume.
@@ -35,6 +40,12 @@ public struct StemMix: Codable, Sendable, Equatable {
 
     public static func allOn(_ stems: [Stem]) -> StemMix {
         StemMix(controls: Dictionary(uniqueKeysWithValues: stems.map { ($0, StemControl(enabled: true, volume: 1)) }))
+    }
+
+    /// The mix for a clip with these tracks: one the mix lacks comes in as `StemControl.initial`, one the clip
+    /// has not goes away (the click of a clip without beats), the others keep their state.
+    public func fitting(_ tracks: [Stem]) -> StemMix {
+        StemMix(controls: Dictionary(uniqueKeysWithValues: tracks.map { ($0, controls[$0] ?? .initial($0)) }))
     }
 
     /// Changes only `enabled`: the volumes stay as chosen.

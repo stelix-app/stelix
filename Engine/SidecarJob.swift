@@ -74,7 +74,7 @@ struct SidecarJob {
 
         emit(.job(progress: 0.9, step: .writingStems))
         var waveforms: [Stem: [Float]] = [:]
-        for stem in Stem.allCases {
+        for stem in Stem.studio {
             guard let path = files[stem] else { throw Self.failed }
             let stemAudio = try AudioFileLoader.load(URL(fileURLWithPath: path), sampleRate: 44_100)
             waveforms[stem] = Peaks.compute(planarStereo: stemAudio.planarStereo, frames: stemAudio.frames)
@@ -125,7 +125,7 @@ struct SidecarJob {
         if process.wasCancelled || isCancelled() { throw SidecarProcess.cancelled }
         if let reported { throw reported }
         guard let done, !exit.signaled, exit.status == 0,
-              Stem.allCases.allSatisfy({ done[$0].map(FileManager.default.fileExists(atPath:)) ?? false })
+              Stem.studio.allSatisfy({ done[$0].map(FileManager.default.fileExists(atPath:)) ?? false })
         else { throw Self.failed }
         return done
     }
@@ -138,7 +138,7 @@ struct SidecarJob {
         var partials: [(stem: Stem, partial: URL, final: URL)] = []
         func discard() { for item in partials { try? fm.removeItem(at: item.partial) } }
 
-        for stem in Stem.allCases {
+        for stem in Stem.studio {
             guard let source = files[stem] else { throw Self.failed }
             let final = folder.appending(path: stem.fileName)
             let partial = folder.appending(path: ".\(stem.fileName)\(StemFiles.partialSuffix)")

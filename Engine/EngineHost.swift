@@ -84,6 +84,8 @@ final class EngineHost: Sendable {
             case .setSpeed(let percent):
                 // Only the Studio has a speed: the Live cannot play ahead of what the Mac sends.
                 player.setSpeed(Speed(percent: percent))
+            case .setClickMeter(let meter):
+                player.setClickMeter(meter)
             case .shutdown:
                 exitOnce()
             case .startRecording:

@@ -11,7 +11,7 @@ import Testing
 struct StudioGraphTests {
     static let rate = 44_100.0
 
-    /// A folder with two stems, vocals and drums, 2 s each.
+    /// A folder with two stems, vocals and drums, 2 s each, and the click if given.
     private final class Fixture {
         let folder = FileManager.default.temporaryDirectory.appending(path: "StudioGraphTests-\(UUID().uuidString)")
         let engine = AVAudioEngine()
@@ -19,11 +19,12 @@ struct StudioGraphTests {
         /// Frames per render call: 4096 offline, as small as the output's IO buffer in the real player.
         let slice: Int
 
-        init(vocals: [Float], drums: [Float], slice: Int = 4096) throws {
+        init(vocals: [Float], drums: [Float], click: [Float]? = nil, clicks: [ClickTrack.Hit] = [],
+             slice: Int = 4096) throws {
             self.slice = slice
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             var files: [Stem: AVAudioFile] = [:]
-            for (stem, interleaved) in [(Stem.vocals, vocals), (.drums, drums)] {
+            for (stem, interleaved) in [(Stem.vocals, vocals), (.drums, drums)] + (click.map { [(Stem.click, $0)] } ?? []) {
                 let frames = interleaved.count / 2
                 var planar = [Float](repeating: 0, count: frames * 2)
                 for f in 0..<frames {
@@ -36,7 +37,7 @@ struct StudioGraphTests {
             }
             try engine.enableManualRenderingMode(.realtime, format: AVAudioFormat(standardFormatWithSampleRate: StudioGraphTests.rate, channels: 2)!,
                                                  maximumFrameCount: AVAudioFrameCount(slice))
-            graph = try StudioGraph(engine: engine, files: files)
+            graph = try StudioGraph(engine: engine, files: files, clicks: clicks)
         }
 
         deinit {
@@ -277,6 +278,182 @@ struct StudioGraphTests {
         try fixture.start()
         let out = try fixture.render(8192)
         #expect(abs(out[8000 * 2] - 0.3) < 1e-6)
+    }
+
+    // MARK: The click (Task 12.2)
+
+    /// Off, the click is one more stem on the main mixer.
+    @Test func offGraphSumsTheClick() throws {
+        let fixture = try Fixture(vocals: Self.constant(0.1), drums: Self.constant(0.2), click: Self.constant(0.05))
+        #expect(fixture.graph.nodes.count == 3)
+        try fixture.start()
+        let out = try fixture.render(8192)
+        #expect(abs(out[8000 * 2] - 0.35) < 1e-6)
+    }
+
+    /// The same click at 0.5 s in the drums and in the click track, one at a time: transposed, or at another
+    /// speed, the click comes out with the drums, never through the transposing time pitch.
+    @Test(arguments: [(100, 3), (50, 0), (75, 3), (150, 3)], [4096, 512])
+    func clickComesOutWithTheDrums(shape: (percent: Int, semitones: Int), slice: Int) throws {
+        let frames = Int(Self.rate) * 3
+        let click = AudioTestSignals.click(frames: frames, at: Int(Self.rate / 2), rate: Self.rate)
+        let fixture = try Fixture(vocals: click, drums: click, click: click, slice: slice)
+        try fixture.rewire(Transpose(semitones: shape.semitones), Speed(percent: shape.percent))
+        var onsets: [Stem: Int] = [:]
+        for solo in [Stem.vocals, .drums, .click] {
+            for (stem, node) in fixture.graph.nodes { node.volume = stem == solo ? 1 : 0 }
+            try fixture.start(lead: 2205)
+            onsets[solo] = AudioTestSignals.onset(try fixture.render(Int(Self.rate * 1.6)), rate: Self.rate)
+            fixture.engine.stop()
+            fixture.engine.reset()
+        }
+        let drums = try #require(onsets[.drums]), clickAt = try #require(onsets[.click]), vocals = try #require(onsets[.vocals])
+        #expect(abs(clickAt - drums) <= 44, "click \(clickAt), drums \(drums)")
+        #expect(abs(clickAt - vocals) <= 44, "click \(clickAt), vocals \(vocals)")
+    }
+
+    /// Transposed by 3 semitones, at 100% and 75%: a 440 Hz click track stays 440 Hz.
+    @Test(arguments: [100, 75])
+    func clickIsNeverTransposed(percent: Int) throws {
+        let frames = Int(Self.rate) * 3
+        var sine = [Float](repeating: 0, count: frames * 2)
+        for f in 0..<frames {
+            let v = Float(0.3 * sin(2 * Double.pi * 440 * Double(f) / Self.rate))
+            sine[f * 2] = v
+            sine[f * 2 + 1] = v
+        }
+        let silence = [Float](repeating: 0, count: frames * 2)
+        let fixture = try Fixture(vocals: silence, drums: silence, click: sine)
+        try fixture.rewire(Transpose(semitones: 3), Speed(percent: percent))
+        try fixture.start()
+        let out = try fixture.render(Int(Self.rate * 1.5))
+        let measured = Self.frequency(Array(out[Int(Self.rate) * 2..<Int(Self.rate * 1.5) * 2]), rate: Self.rate)
+        #expect(abs(measured - 440) < 4, "\(measured) Hz")
+    }
+
+    /// A click track made by `ClickTrack` on one beat at 0.5 s, interleaved, and its hits.
+    private static func clickTrack(frames: Int) -> (interleaved: [Float], hits: [ClickTrack.Hit]) {
+        let planar = ClickTrack.render(beats: [0.5], bars: nil, frames: frames, sampleRate: rate)
+        var interleaved = [Float](repeating: 0, count: frames * 2)
+        for f in 0..<frames {
+            interleaved[f * 2] = planar[f]
+            interleaved[f * 2 + 1] = planar[frames + f]
+        }
+        return (interleaved, ClickTrack.hits(beats: [0.5], bars: nil, sampleRate: rate))
+    }
+
+    /// A drum hit at 0.5 s, like a snare: white noise decaying in 40 ms, interleaved.
+    private static func snare(frames: Int) -> [Float] {
+        var out = [Float](repeating: 0, count: frames * 2)
+        var seed: UInt32 = 7
+        let start = Int(rate / 2)
+        for i in 0..<Int(rate * 0.2) where start + i < frames {
+            seed = seed &* 1_664_525 &+ 1_013_904_223
+            let noise = Float(seed >> 8) / Float(1 << 24) * 2 - 1
+            let v = 0.8 * noise * Float(exp(-Double(i) / rate / 0.04))
+            out[(start + i) * 2] = v
+            out[(start + i) * 2 + 1] = v
+        }
+        return out
+    }
+
+    /// The output frame of the loudest sample: where a click is heard, also when the time pitch smears it.
+    private static func peakFrame(_ interleaved: [Float]) -> Int {
+        var best = 0
+        for f in 0..<(interleaved.count / 2) where abs(interleaved[f * 2]) > abs(interleaved[best * 2]) { best = f }
+        return best
+    }
+
+    /// At another speed the click plays its own clicks through a varispeed (Gabriele, 30/11: through the time
+    /// pitch they were smeared) and still starts with a drum hit (decaying noise, like a snare) that goes through
+    /// the time pitch, within 3 ms (measured on 30/11: 2.3 ms at most, at 150%; a pure sine through the time
+    /// pitch smears over 17 ms at 50% and is no measure of a drum).
+    @Test(arguments: [50, 75, 100, 125, 150], [0, 3])
+    func clicksComeOutWithTheDrums(percent: Int, semitones: Int) throws {
+        let frames = Int(Self.rate) * 3
+        let track = Self.clickTrack(frames: frames)
+        let fixture = try Fixture(vocals: [Float](repeating: 0, count: frames * 2), drums: Self.snare(frames: frames),
+                                  click: track.interleaved, clicks: track.hits, slice: 512)
+        try fixture.rewire(Transpose(semitones: semitones), Speed(percent: percent))
+        var heard: [Stem: (onset: Int, peak: Int)] = [:]
+        for solo in [Stem.drums, .click] {
+            for (stem, node) in fixture.graph.nodes { node.volume = stem == solo ? 1 : 0 }
+            try fixture.start(lead: 2205)
+            let out = try fixture.render(Int(Self.rate * 2))
+            heard[solo] = (try #require(AudioTestSignals.onset(out, rate: Self.rate)), Self.peakFrame(out))
+            fixture.engine.stop()
+            fixture.engine.reset()
+        }
+        let drums = try #require(heard[.drums]), click = try #require(heard[.click])
+        #expect(abs(click.onset - drums.onset) <= 132, "click \(click.onset), drums \(drums.onset)")
+    }
+
+    /// Another meter: the node plays the new clicks from the next scheduling, the file no more.
+    @Test(arguments: [100, 75])
+    func newClicksAreHeardAtTheNextScheduling(percent: Int) throws {
+        let frames = Int(Self.rate) * 3
+        let track = Self.clickTrack(frames: frames)
+        let silence = [Float](repeating: 0, count: frames * 2)
+        let fixture = try Fixture(vocals: silence, drums: silence, click: track.interleaved, clicks: track.hits, slice: 512)
+        try fixture.rewire(.off, Speed(percent: percent))
+        fixture.graph.setClicks([ClickTrack.Hit(frame: Int(Self.rate * 0.25), accent: true)])
+        try fixture.start()
+        let out = try fixture.render(Int(Self.rate * 1.5))
+        let onset = try #require(AudioTestSignals.onset(out, rate: Self.rate))
+        let expected = Int((Self.rate * 0.25 / Speed(percent: percent).factor).rounded()) + fixture.graph.startDelayFrames
+        #expect(abs(onset - expected) <= Self.speedTolerance, "\(onset), expected \(expected)")
+        // Nothing at the old click, 0.5 s of the file.
+        let old = Int((Self.rate * 0.5 / Speed(percent: percent).factor).rounded()) + fixture.graph.startDelayFrames
+        #expect(out[(old + 200) * 2..<(old + 2000) * 2].map(abs).max()! < 1e-4)
+    }
+
+    /// Muted between two clicks, the click is silent from the next one on (Gabriele, 30/11: after the mute one more
+    /// click was heard, measured with the microphone 200–300 ms after the mute had reached the engine).
+    @Test(arguments: [100, 75])
+    func muteSilencesTheNextClick(percent: Int) throws {
+        let frames = Int(Self.rate) * 3
+        let beats = [0.25, 0.75, 1.25]
+        let planar = ClickTrack.render(beats: beats, bars: nil, frames: frames, sampleRate: Self.rate)
+        var click = [Float](repeating: 0, count: frames * 2)
+        for f in 0..<frames {
+            click[f * 2] = planar[f]
+            click[f * 2 + 1] = planar[frames + f]
+        }
+        let silence = [Float](repeating: 0, count: frames * 2)
+        let fixture = try Fixture(vocals: silence, drums: silence, click: click,
+                                  clicks: ClickTrack.hits(beats: beats, bars: nil, sampleRate: Self.rate), slice: 512)
+        try fixture.rewire(.off, Speed(percent: percent))
+        try fixture.start()
+        let factor = Speed(percent: percent).factor
+        let before = try fixture.render(Int(Self.rate * 0.5 / factor) + fixture.graph.startDelayFrames)
+        #expect(before.map(abs).max()! > 0.5, "the first click")
+        fixture.graph.nodes[.click]?.volume = 0
+        let after = try fixture.render(Int(Self.rate * 1.0 / factor))
+        #expect(after.map(abs).max()! < 1e-4, "\(after.map(abs).max()!) after the mute")
+    }
+
+    /// At 75% the click keeps its pitch and its sharpness: the same frequency as at 100%, and silent again as
+    /// soon after its start as at 100%.
+    @Test func clicksAtSpeedKeepTheirSound() throws {
+        let frames = Int(Self.rate) * 3
+        let track = Self.clickTrack(frames: frames)
+        let silence = [Float](repeating: 0, count: frames * 2)
+        var shapes: [Int: (frequency: Double, length: Int)] = [:]
+        for percent in [100, 75] {
+            let fixture = try Fixture(vocals: silence, drums: silence, click: track.interleaved, clicks: track.hits, slice: 512)
+            try fixture.rewire(.off, Speed(percent: percent))
+            fixture.graph.nodes[.click]?.volume = 1
+            try fixture.start()
+            let out = try fixture.render(Int(Self.rate * 1.5))
+            let start = try #require(AudioTestSignals.onset(out, rate: Self.rate))
+            let window = Array(out[start * 2..<(start + Int(Self.rate * 0.02)) * 2])
+            let loud = (start..<(out.count / 2)).filter { abs(out[$0 * 2]) > 0.01 }
+            shapes[percent] = (Self.frequency(window, rate: Self.rate), (loud.last ?? start) - start)
+            fixture.engine.stop()
+        }
+        let normal = try #require(shapes[100]), slow = try #require(shapes[75])
+        #expect(abs(slow.frequency - normal.frequency) < 30, "\(slow.frequency) Hz against \(normal.frequency)")
+        #expect(abs(slow.length - normal.length) < Int(Self.rate * 0.005), "\(slow.length) frames against \(normal.length)")
     }
 
     /// From the zero crossings going up, between the first and the last.

@@ -34,19 +34,25 @@ public struct StemsResult: Codable, Sendable, Equatable {
     /// Beat times of the source track, in seconds; `nil` before macOS 27, if the analysis failed,
     /// or from an engine without it.
     public var beats: [Double]?
+    /// The starts of the bars, each on a beat, for the click's accents (`ClickTrack`); `nil` like `beats`.
+    public var bars: [Double]?
     /// The key over the clip, filled in by `.keyScan` after the stems; `nil` until the first windows,
     /// before macOS 27, or from an engine without it.
     public var keyScan: KeyScan?
 
     public init(folder: String, files: [Stem: String], duration: Double, waveforms: [Stem: [Float]],
-                beats: [Double]? = nil, keyScan: KeyScan? = nil) {
+                beats: [Double]? = nil, bars: [Double]? = nil, keyScan: KeyScan? = nil) {
         self.folder = folder
         self.files = files
         self.duration = duration
         self.waveforms = waveforms
         self.beats = beats
+        self.bars = bars
         self.keyScan = keyScan
     }
+
+    /// The tracks of these stems in UI order: the 6, then the click if the engine wrote one (macOS 27, beats).
+    public var tracks: [Stem] { Stem.studioTracks.filter { files[$0] != nil } }
 
     /// Seconds each side of a point in which some stem must be above the threshold for a tempo to show.
     public static let tempoSilenceSpan = 1.0
@@ -67,7 +73,8 @@ public struct StemsResult: Codable, Sendable, Equatable {
     }
 
     private func isSilent(around time: Double) -> Bool {
-        let peaks = waveforms.values.filter { !$0.isEmpty }
+        // The click is never silent: only the music counts.
+        let peaks = waveforms.filter { $0.key != .click }.values.filter { !$0.isEmpty }
         guard duration > 0, !peaks.isEmpty else { return false }
         return !peaks.contains { stem in
             let bins = Double(stem.count)

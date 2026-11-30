@@ -282,6 +282,98 @@ struct StemSaverTransposeTests {
         #expect((try? FileManager.default.contentsOfDirectory(atPath: f.root.path))?.isEmpty ?? true)
     }
 
+    // MARK: The click (Task 12.2)
+
+    /// The stems plus a click track at 0.5 s, a 440 Hz tone, 1 s like the others.
+    private static func withClick(_ f: (base: URL, result: StemsResult, recording: URL, root: URL)) throws -> StemsResult {
+        var tone = [Float](repeating: 0, count: 44_100 * 2)
+        for frame in 0..<44_100 {
+            let v = Float(0.2 * sin(2 * Double.pi * 440 * Double(frame) / TestWAV.rate))
+            tone[frame * 2] = v
+            tone[frame * 2 + 1] = v
+        }
+        let url = f.base.appending(path: Stem.click.fileName)
+        try TestWAV.write(tone, to: url)
+        var result = f.result
+        result.files[.click] = url.path
+        return result
+    }
+
+    /// Always saved when the clip has one (Gabriele, 30/11): as it is at 100%, even transposed; without the
+    /// provenance, since no model made it.
+    @Test func clickIsSavedAsItIs() throws {
+        let f = try Self.fixture()
+        defer { try? FileManager.default.removeItem(at: f.base) }
+        let result = try Self.withClick(f)
+        let provenance = StemProvenance(software: "Stelix 1.2", comment: "Stem separated by an AI model (test)")
+        for transpose in [Transpose.off, Transpose(semitones: 3)] {
+            let folder = try StemSaver.save(result, recording: nil, sourceName: "a\(transpose.semitones).mp3", root: f.root,
+                                            date: Self.date(), names: Self.english, recordingName: "recording.wav",
+                                            provenance: provenance, transpose: transpose)
+            let saved = folder.appending(path: "click.wav")
+            #expect(try Data(contentsOf: saved) == Data(contentsOf: URL(fileURLWithPath: result.files[.click]!)))
+            #expect(WavFixture.coreAudioInfo(saved)["comments"] == nil)
+        }
+    }
+
+    /// At 75% it is stretched like the others, as long as them, and never transposed.
+    @Test func clickIsStretchedAtSpeed() throws {
+        let f = try Self.fixture()
+        defer { try? FileManager.default.removeItem(at: f.base) }
+        let result = try Self.withClick(f)
+        let folder = try StemSaver.save(result, recording: nil, sourceName: "a.mp3", root: f.root, date: Self.date(),
+                                        names: Self.english, recordingName: "recording.wav",
+                                        transpose: Transpose(semitones: 3), speed: Speed(percent: 75))
+        let click = try TestWAV.read(folder.appending(path: "click.wav"))
+        #expect(click.count == (try TestWAV.read(folder.appending(path: "drums.wav"))).count)
+        let window = Array(click[Int(TestWAV.rate * 0.3) * 2..<Int(TestWAV.rate * 1.0) * 2])
+        #expect(abs(Self.frequency(window) - 440) < 4, "\(Self.frequency(window)) Hz")
+    }
+
+    /// With the beats, at 75% the click is made again at that speed (Gabriele, 30/11: stretched it was smeared):
+    /// as long as the stretched stems, the click 1 ÷ 0.75 later, with its own pitch.
+    @Test func clickIsMadeAgainAtSpeed() throws {
+        let f = try Self.fixture()
+        defer { try? FileManager.default.removeItem(at: f.base) }
+        var result = try Self.withClick(f)
+        result.beats = [0.25]
+        let folder = try StemSaver.save(result, recording: nil, sourceName: "a.mp3", root: f.root, date: Self.date(),
+                                        names: Self.english, recordingName: "recording.wav", speed: Speed(percent: 75))
+        let click = try TestWAV.read(folder.appending(path: "click.wav"))
+        #expect(click.count == (try TestWAV.read(folder.appending(path: "drums.wav"))).count)
+        let onset = try #require(AudioTestSignals.onset(click, rate: TestWAV.rate))
+        #expect(abs(onset - Int((0.25 / 0.75 * TestWAV.rate).rounded())) <= 44, "\(onset)")
+        let window = Array(click[onset * 2..<(onset + Int(TestWAV.rate * 0.02)) * 2])
+        #expect(abs(Self.frequency(window) - ClickTrack.toneFrequency) < 30, "\(Self.frequency(window)) Hz")
+    }
+
+    /// The saved click follows the meter: 2/8 on beats 0.5 s apart has a click every 0.25 s, at 100% too.
+    @Test func savedClickFollowsTheMeter() throws {
+        let f = try Self.fixture()
+        defer { try? FileManager.default.removeItem(at: f.base) }
+        var result = try Self.withClick(f)
+        result.beats = [0.25, 0.75]
+        let folder = try StemSaver.save(result, recording: nil, sourceName: "a.mp3", root: f.root, date: Self.date(),
+                                        names: Self.english, recordingName: "recording.wav",
+                                        clickMeter: ClickMeter(meter: Meter(beats: 2, unit: 8)))
+        let click = try TestWAV.read(folder.appending(path: "click.wav"))
+        #expect(click.count == 44_100 * 2)
+        for second in [0.25, 0.5, 0.75] {
+            let frame = Int(second * TestWAV.rate) + 20
+            #expect(abs(click[frame * 2]) > 0.05, "\(second)")
+        }
+        #expect(click[Int(0.4 * TestWAV.rate) * 2..<Int(0.49 * TestWAV.rate) * 2].allSatisfy { $0 == 0 })
+    }
+
+    /// A clip without beats has no click, and the folder has none.
+    @Test func noClickNoFile() throws {
+        let f = try Self.fixture()
+        defer { try? FileManager.default.removeItem(at: f.base) }
+        let folder = try StemSaver.save(f.result, recording: nil, sourceName: "a.mp3", root: f.root, date: Self.date(),
+                                        names: Self.english, recordingName: "recording.wav")
+        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "click.wav").path))
+    }
+
     /// From the zero crossings going up, between the first and the last.
     private static func frequency(_ interleaved: [Float]) -> Double {
         var crossings: [Int] = []

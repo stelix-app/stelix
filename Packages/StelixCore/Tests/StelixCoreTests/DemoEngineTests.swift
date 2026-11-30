@@ -30,7 +30,7 @@ struct DemoEngineTests {
         #expect(Set(levels?.keys ?? [:].keys) == Set(Stem.live))
     }
 
-    @Test func studioSeparationEndsWithSixStems() async throws {
+    @Test func studioSeparationEndsWithSixStemsAndTheClick() async throws {
         let engine = DemoEngine(fillDuration: .milliseconds(50), statsInterval: .milliseconds(10))
         try await engine.start()
         engine.send(.separateFile(path: "/tmp/x.mp3", level: .base))
@@ -42,8 +42,9 @@ struct DemoEngineTests {
         }
         await engine.terminate()
         #expect(sawProgress)
-        #expect(result?.files.count == 6)
+        #expect(result?.tracks == Stem.studioTracks)
         #expect(result?.waveforms[.piano]?.count == 600)
+        #expect(result?.waveforms[.click]?.count == 600)
     }
 
     @Test func cancelJobIsAnsweredLikeTheRealEngine() async throws {
@@ -100,7 +101,7 @@ struct DemoEngineTests {
         await engine.terminate()
         #expect(positions == positions.sorted())
         #expect((positions.last ?? 0) > (positions.first ?? 0))
-        #expect(Set(levels?.keys ?? [:].keys) == Set(Stem.studio))
+        #expect(Set(levels?.keys ?? [:].keys) == Set(Stem.studioTracks))
         #expect(paused)
     }
 

@@ -31,6 +31,8 @@ struct LineCodecTests {
         .setTranspose(semitones: -12),
         .setSpeed(percent: 75),
         .setSpeed(percent: 150),
+        .setClickMeter(.auto),
+        .setClickMeter(ClickMeter(meter: Meter(beats: 11, unit: 16), bpm: 92.5)),
         .shutdown,
     ]
 
