@@ -398,10 +398,11 @@ private struct MeterControl: View {
         }
     }
 
+    /// Apple's meter shows "Auto", like the tempo; the menu says which one it is, "Auto (4/4)" (Gabriele, 30/11).
     private var menuButton: some View {
         Button(action: showMenu) {
             HStack(spacing: Tokens.spaceXS) {
-                Text(meter.text)
+                Text(fromSong ? Copy.clickTempoAuto : meter.text)
                     .font(Typography.controlValue)
                 Image(systemName: "chevron.down")
                     .font(Typography.controlChevron)
@@ -413,7 +414,7 @@ private struct MeterControl: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Copy.meter)
-        .accessibilityValue(meter.text)
+        .accessibilityValue(fromSong ? Copy.meterFromSong(detected) : meter.text)
     }
 
     private var fields: some View {
