@@ -392,7 +392,7 @@ import UniformTypeIdentifiers
     /// with the current date. The copy runs off the MainActor: 20 minutes are about 2.5 GB. With a transpose
     /// the stems but the drums are transposed, at another speed all the stems are stretched (the values when
     /// Save is pressed: they can change meanwhile), with a progress bar and Cancel. Every save of the same stems goes
-    /// in their one folder, what changed in each file's name (Gabriele, 30/11).
+    /// in their one folder, what changed in each file's name.
     func save() {
         guard session.canSave, !saving, let result = session.result, let source = session.source else { return }
         saving = true
@@ -493,8 +493,8 @@ import UniformTypeIdentifiers
 
     // MARK: - From the app
 
-    /// A new engine is about to be born (any section): the old one is gone with its job, the stems stay
-    /// (Task 10.8). If their files have gone from the temporary folder, there is nothing to show again.
+    /// A new engine is about to be born (any section): the old one is gone with its job, the stems stay.
+    /// If their files have gone from the temporary folder, there is nothing to show again.
     func resetForNewEngine() {
         // A Play pressed while waiting is for the Studio's engine only.
         session.engineStopped(keepingPlayRequest: controller?.selected == .studio)
@@ -517,7 +517,7 @@ import UniformTypeIdentifiers
 
     /// Telemetry is turned on and off by `LiveViewModel.setPanelOpen`. Here: whether to turn it on again
     /// when the stems arrive (the engine starts with telemetry off), and the 10 minutes after which a closed
-    /// panel forgets the stems (Task 10.8). Never with the panel open.
+    /// panel forgets the stems. Never with the panel open.
     func setPanelOpen(_ open: Bool) {
         panelOpen = open
         expiryTask?.cancel()
@@ -580,7 +580,7 @@ import UniformTypeIdentifiers
 
     func handle(_ event: Event) {
         // Once the Studio is left, the engine that shuts down must no longer receive commands from here
-        // (an in-flight `recorded` would start a separation). Only its last stems are kept (Task 10.10).
+        // (an in-flight `recorded` would start a separation). Only its last stems are kept.
         guard controller?.selected == .studio else {
             guard case .stemsReady = event else { return }
             let before = session.result
@@ -624,7 +624,7 @@ import UniformTypeIdentifiers
     // MARK: - Supporto
 
     /// New stems in the session, in the Studio or after it was left. The stems of another clip close the Controls box:
-    /// it is opened by hand (Gabriele, 30/11). Change Model keeps the clip's folder, and the box as it was.
+    /// it is opened by hand. Change Model keeps the clip's folder, and the box as it was.
     private func adoptedStems(after before: StemsResult?) {
         if session.result?.folder != before?.folder {
             defaults.set(false, forKey: ControlsState.studioKey)

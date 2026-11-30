@@ -117,7 +117,7 @@ struct StemMixTests {
         #expect(Stem.guitar.fileName == "guitar.wav")
     }
 
-    // MARK: The click (Task 12.2)
+    // MARK: The click
 
     @Test func clickIsLastOfTheStudioTracksAndFollowsTheDrums() {
         #expect(Stem.studioTracks == Stem.studio + [.click])
@@ -145,7 +145,7 @@ struct StemMixTests {
         #expect(without.matchingPreset == .all)
     }
 
-    /// Like any other stem (Gabriele, 30/11): the presets and the solos turn it on and off.
+    /// Like any other stem: the presets and the solos turn it on and off.
     @Test func presetsAndSolosTouchTheClick() {
         let mix = StemMix.allOn(Stem.studio).fitting(Stem.studioTracks)
         #expect(mix.matchingPreset == nil)

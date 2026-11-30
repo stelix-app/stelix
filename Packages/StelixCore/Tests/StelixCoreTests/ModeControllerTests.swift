@@ -199,7 +199,7 @@ final class FakeEngine: EngineConnection {
                                        waveforms: [:])
 
     /// A separation that ends while its engine shuts down (a section change in its last instants): its stems
-    /// still reach the app, which shows them again in the next Studio (Task 10.10). Before, they were lost.
+    /// still reach the app, which shows them again in the next Studio. Before, they were lost.
     @Test func stemsOfAStoppingEngineStillArrive() async {
         let h = Harness(.init(lastWords: [.stemsReady(Self.lateStems)]))
         var received: [Event] = []
@@ -269,7 +269,7 @@ final class FakeEngine: EngineConnection {
         #expect(h.engines.isEmpty)
     }
 
-    /// A process tap alive across system sleep can deadlock coreaudiod (seen on 13/11 with Live on a USB
+    /// A process tap alive across system sleep can deadlock coreaudiod (seen with Live on a USB
     /// interface): Live is shut down before sleep, tap included, and comes back after the wake.
     @Test func liveIsShutDownBeforeSleepAndBackAfterWake() async {
         let h = Harness()

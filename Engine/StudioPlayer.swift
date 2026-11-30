@@ -51,7 +51,7 @@ final class StudioPlayer: @unchecked Sendable {
     private var deviceListener: AudioObjectPropertyListenerBlock?
     private let rms = Mutex<[Stem: Float]>([:])
     /// Play, pause and seek fade the whole player in and out instead of cutting the waves mid-way: a cut
-    /// is a click, like a jack pulled out of an audio interface (Gabriele, 13/11). The mix is not touched.
+    /// is a click, like a jack pulled out of an audio interface. The mix is not touched.
     static let fadeSeconds = 0.025
     private static let fadeSteps = 10
     /// Changes at every fade: the steps of a fade-in still to come stop when a pause arrives. On `queue`.
@@ -300,7 +300,7 @@ final class StudioPlayer: @unchecked Sendable {
         // future: enough to reach all the nodes.
         let start = AVAudioTime(hostTime: mach_absolute_time() + AVAudioTime.hostTime(forSeconds: 0.05))
         // At another speed the nodes live in their time pitch's time, which runs `factor` per output frame,
-        // and the lead may stretch with it (it does with a sample time, measured on 28/11): the fade waits
+        // and the lead may stretch with it (it does with a sample time, measured): the fade waits
         // for the later of the two, at worst 50 ms of music come in muted rather than with a click.
         let lead = graph.shape == .stretched ? 0.05 / min(1, graph.speed.factor) : 0.05
         fadeIn(after: lead + Double(graph.startDelayFrames) / sampleRate)

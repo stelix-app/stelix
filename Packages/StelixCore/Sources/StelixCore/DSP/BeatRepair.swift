@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Gabriele Carsana. See the NOTICE file for the additional terms.
 
-/// Mends Apple's beats where it lost count for a moment (heard on 30/11: in a steady track it put 6 wider beats
+/// Mends Apple's beats where it lost count for a moment (heard: in a steady track it put 6 wider beats
 /// where there were 8, the BPM dropped and the click went off the beat). A short stretch of gaps far from the
 /// tempo just before it, which then comes back (the beats after it at that same tempo), and which adds up to a whole
 /// number of beats at that tempo but not to the beats Apple put there, gets that many beats, evenly spaced. Anything
@@ -17,11 +17,11 @@ public enum BeatRepair {
     static let longestStretch = 8
     /// The tempo is the median of this many gaps before; the one after the stretch, of as many after it.
     static let context = 8
-    /// How close the tempo after the stretch must be to the one before it: measured on 30/11, within 2% after
+    /// How close the tempo after the stretch must be to the one before it: measured, within 2% after
     /// beats Apple lost, 10% and more after a real slowing down.
     static let comesBack = 0.05
     /// A gap this far from the tempo, but not off, right before or after a stretch: Apple getting into it and out of
-    /// it (heard on 30/11: 72 BPM, then 65, 52, 48, 48, 52, 65 and 72 again, where the track stayed at 72).
+    /// it (heard: 72 BPM, then 65, 52, 48, 48, 52, 65 and 72 again, where the track stayed at 72).
     static let ramp = 0.07
 
     public static func repair(_ beats: [Double]) -> [Double] {

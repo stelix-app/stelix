@@ -11,7 +11,7 @@ import SwiftUI
 ///
 /// All six are template `NSImage`s shown with `Image(nsImage:)`, the symbols too. With a muted stem the
 /// style is `.tertiary`, a vibrant one: on the glass a filled `Shape` and an SF Symbol came out in two
-/// different grays (13/11). The same kind of image gets the same gray.
+/// different grays. The same kind of image gets the same gray.
 struct StemIcon: View {
     let stem: Stem
     var size: CGFloat = 16

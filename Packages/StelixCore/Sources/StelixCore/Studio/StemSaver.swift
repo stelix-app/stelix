@@ -24,7 +24,7 @@ public enum StemSaver {
     /// 0 semitones; the recording is still copied as it is. `progress` gets 0...1 at most every 1%, ending
     /// at 1; `cancel` stops it with `CancellationError`, and the folder goes as after any error.
     ///
-    /// The click, when the clip has one, is always saved too (Gabriele, 30/11), like the drums: never transposed.
+    /// The click, when the clip has one, is always saved too, like the drums: never transposed.
     /// With the beats it is made again from them, for `clickMeter` and at the speed, not stretched, which would
     /// smear it; without them its file is copied or stretched. No provenance: no model made it.
     public static func save(_ result: StemsResult, recording: URL?, sourceName: String?,

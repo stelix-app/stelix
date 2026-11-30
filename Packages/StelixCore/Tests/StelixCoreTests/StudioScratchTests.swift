@@ -96,7 +96,7 @@ struct StudioScratchTests {
         #expect(!Self.exists(root))
     }
 
-    // MARK: The stems stay across sections (Task 10.8)
+    // MARK: The stems stay across sections
 
     /// Before a new engine the app keeps the folder of the stems it still shows, and nothing else.
     @Test func staticClearKeepsTheGivenFolder() throws {
@@ -158,7 +158,7 @@ struct StudioScratchTests {
         #expect(Self.exists(kept))
     }
 
-    /// Writes a stem and the leftovers of a write cut short (Task 10.10): `.<name>.partial`, `.<name>.previous`.
+    /// Writes a stem and the leftovers of a write cut short: `.<name>.partial`, `.<name>.previous`.
     private static func fillWithLeftovers(_ folder: URL) throws -> (stem: URL, leftovers: [URL]) {
         let stem = folder.appending(path: "drums.wav")
         let leftovers = [folder.appending(path: ".drums.wav.partial"), folder.appending(path: ".bass.wav.previous")]
@@ -196,7 +196,7 @@ struct StudioScratchTests {
     }
 
     /// Stelix died (stdin closed without `.shutdown`): nobody will show the stems again, so the exiting engine
-    /// deletes them too, instead of leaving them in `$TMPDIR` until the next launch (Task 10.10).
+    /// deletes them too, instead of leaving them in `$TMPDIR` until the next launch.
     @Test func engineExitAfterTheAppDiedLeavesNothing() throws {
         let root = Self.tempRoot()
         defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }

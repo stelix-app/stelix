@@ -165,9 +165,9 @@ struct StudioGraphTests {
         #expect(after.map(abs).max()! < 1e-4)
     }
 
-    // MARK: Speed (Task 12.1)
+    // MARK: Speed
 
-    /// The time pitch's reported latency is off by up to about 11 ms at 50% (measured on 28/11): the start of
+    /// The time pitch's reported latency is off by up to about 11 ms at 50% (measured): the start of
     /// a sound is checked against it within 15 ms.
     static let speedTolerance = Int(rate * 0.015)
 
@@ -280,7 +280,7 @@ struct StudioGraphTests {
         #expect(abs(out[8000 * 2] - 0.3) < 1e-6)
     }
 
-    // MARK: The click (Task 12.2)
+    // MARK: The click
 
     /// Off, the click is one more stem on the main mixer.
     @Test func offGraphSumsTheClick() throws {
@@ -364,9 +364,9 @@ struct StudioGraphTests {
         return best
     }
 
-    /// At another speed the click plays its own clicks through a varispeed (Gabriele, 30/11: through the time
-    /// pitch they were smeared) and still starts with a drum hit (decaying noise, like a snare) that goes through
-    /// the time pitch, within 3 ms (measured on 30/11: 2.3 ms at most, at 150%; a pure sine through the time
+    /// At another speed the click plays its own clicks through a varispeed (through the time
+    /// pitch they would be smeared) and still starts with a drum hit (decaying noise, like a snare) that goes through
+    /// the time pitch, within 3 ms (measured: 2.3 ms at most, at 150%; a pure sine through the time
     /// pitch smears over 17 ms at 50% and is no measure of a drum).
     @Test(arguments: [50, 75, 100, 125, 150], [0, 3])
     func clicksComeOutWithTheDrums(percent: Int, semitones: Int) throws {
@@ -407,7 +407,7 @@ struct StudioGraphTests {
         #expect(out[(old + 200) * 2..<(old + 2000) * 2].map(abs).max()! < 1e-4)
     }
 
-    /// Muted between two clicks, the click is silent from the next one on (Gabriele, 30/11: after the mute one more
+    /// Muted between two clicks, the click is silent from the next one on (before, after the mute one more
     /// click was heard, measured with the microphone 200–300 ms after the mute had reached the engine).
     @Test(arguments: [100, 75])
     func muteSilencesTheNextClick(percent: Int) throws {

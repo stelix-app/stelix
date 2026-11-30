@@ -4,7 +4,7 @@
 import Testing
 @testable import StelixCore
 
-/// What changed a saved file goes in its name, between brackets (Gabriele, 30/11).
+/// What changed a saved file goes in its name, between brackets.
 struct SavedFileNameTests {
     private static func name(_ stem: Stem, _ base: String, transpose: Int = 0, speed: Int = 100,
                              clickMeter: ClickMeter = .auto, bpm: String? = nil, noAccent: String = "noaccent") -> String {

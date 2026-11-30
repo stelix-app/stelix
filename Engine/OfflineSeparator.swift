@@ -66,7 +66,7 @@ final class OfflineSeparator: @unchecked Sendable {
         queue.async { [self] in
             let began = Date()
             let url = URL(fileURLWithPath: path)
-            // The beats of the source (the mix, not the drum stem: piani/ricerca-bpm.md), alongside.
+            // The beats of the source (the mix, not the drum stem), alongside.
             let tempo = FileTempo(url: url)
             state.withLock { $0.tempo = tempo }
             do {
@@ -138,7 +138,7 @@ final class OfflineSeparator: @unchecked Sendable {
     /// Engine exit: the job is stopped and we wait for the queue to free up.
     func stopAndWait() {
         cancel()
-        // Past its last check a job still ends with its stems, which reach the app (Task 10.10): without waiting
+        // Past its last check a job still ends with its stems, which reach the app: without waiting
         // for the beats, or SIGKILL would come first.
         state.withLock { $0.tempo }?.cancel()
         queue.sync {}

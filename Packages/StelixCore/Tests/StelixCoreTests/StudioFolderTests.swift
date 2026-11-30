@@ -14,7 +14,7 @@ struct StudioFolderTests {
         FileManager.default.temporaryDirectory.appending(path: "StudioFolderTests-\(UUID().uuidString)/Stelix")
     }
 
-    /// A file's folder is its name alone (Gabriele, 30/11); a recording has none and takes the date.
+    /// A file's folder is its name alone; a recording has none and takes the date.
     @Test func namesWithSourceOnly() throws {
         let root = Self.tempRoot()
         defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }

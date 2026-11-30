@@ -26,7 +26,7 @@ struct LogPrivacyTests {
     }
 
     @Test func markedValuesBecomePrivate() {
-        let line = "live: \(LogPrivacy.mark("AirPods di Gabriele")) [\(LogPrivacy.mark("AA-BB-CC-DD-EE-FF:output"))] 48000 Hz"
+        let line = "live: \(LogPrivacy.mark("AirPods di Anna")) [\(LogPrivacy.mark("AA-BB-CC-DD-EE-FF:output"))] 48000 Hz"
         #expect(LogPrivacy.redact(line, home: "/Users/x") == "live: <private> [<private>] 48000 Hz")
     }
 
@@ -48,7 +48,7 @@ struct LogPrivacyTests {
 
     /// The end of the mark was lost (a line cut in two): nothing after the opening is shown.
     @Test func markLeftOpenHidesTheRestOfTheText() {
-        let cut = String(LogPrivacy.mark("Cuffie di Gabriele").dropLast(9))
+        let cut = String(LogPrivacy.mark("Cuffie di Anna").dropLast(9))
         #expect(LogPrivacy.redact("rec: \(cut)", home: "/Users/x") == "rec: <private>")
     }
 

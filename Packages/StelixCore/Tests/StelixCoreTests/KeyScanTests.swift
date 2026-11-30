@@ -6,7 +6,7 @@ import Testing
 @testable import StelixCore
 
 /// The Studio key over the clip: 20 s windows every 4 s, a key only where four windows in a row agree
-/// (Gabriele, 26/11: the sections and the modulations, never an unsure key).
+/// (the sections and the modulations, never an unsure key).
 struct KeyScanTests {
     static let am = MusicalKey(pitchClass: 9, mode: .minor)
     static let c = MusicalKey(pitchClass: 0, mode: .major)
@@ -20,8 +20,8 @@ struct KeyScanTests {
         #expect(KeyScan(duration: duration).windowCount == count)
     }
 
-    /// One window at a time: the scan runs alongside the separation and takes half of what two would
-    /// (Gabriele, 27/11); the same windows, so the same keys.
+    /// One window at a time: the scan runs alongside the separation and takes half of what two would;
+    /// the same windows, so the same keys.
     @Test func oneWindowAtATime() {
         #expect(KeyScan.concurrent == 1)
     }

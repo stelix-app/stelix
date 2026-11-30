@@ -36,7 +36,7 @@ public struct Meter: Codable, Sendable, Equatable, Hashable {
 
     /// The note the click's BPM count, as the fraction of a whole note it is (4: a quarter, 8: an eighth; 0: a
     /// breve), dotted in a compound meter: the quarter in 4/4, the eighth in 7/8, the dotted quarter in 6/8, the
-    /// dotted half in 6/4 (Gabriele, 30/11: shown by the BPM, so they are not mistaken for Apple's).
+    /// dotted half in 6/4 (shown by the BPM, so they are not mistaken for Apple's).
     public var beatNote: (value: Int, dotted: Bool) { isCompound ? (unit / 2, true) : (unit, false) }
 
     /// How the typed meter sits on Apple's beats: how many units in one of them, and whether the typed bar lines
@@ -51,10 +51,10 @@ public struct Meter: Codable, Sendable, Equatable, Hashable {
     }
 
     /// Apple's beat is always taken to be a quarter note, so the unit is the bottom number's note: quarters in
-    /// 6/4, eighths in 6/8, sixteenths in 11/16 (Gabriele, 30/11: 6/4 must click quarters; reading Apple's beat as
+    /// 6/4, eighths in 6/8, sixteenths in 11/16 (6/4 must click quarters; reading Apple's beat as
     /// a dotted one made 6/4 sound like 6/8). Apple's bars only place the accent: a typed bar as long as Apple's,
     /// or a part of it, starts again at each of them; one a whole number of them long counts from the first.
-    /// Measured on 30/11: "ceilings", 6/8, is counted by Apple in 3 at 74 BPM, so its eighths are half of Apple's
+    /// Measured: a track in 6/8 is counted by Apple in 3 at 74 BPM, so its eighths are half of Apple's
     /// beats; on synthetic tracks Apple's beat was a quarter in 4/4, 3/4, 5/4 and 11/16.
     public func fit(appleBar: Int?) -> Fit {
         let perBeat = Double(unit) / 4
@@ -69,12 +69,12 @@ public struct Meter: Codable, Sendable, Equatable, Hashable {
 
     public var text: String { "\(beats)/\(unit)" }
 
-    /// The meters of the panel's menu (Gabriele, 30/11, 3/8 added the same evening); any other is typed.
+    /// The meters of the panel's menu; any other is typed.
     public static let common: [Meter] = [(2, 4), (3, 4), (4, 4), (5, 4), (6, 4), (3, 8), (6, 8), (7, 8), (9, 8), (12, 8)]
         .compactMap { Meter(beats: $0.0, unit: $0.1) }
 }
 
-/// How the Studio's click counts (Gabriele, 30/11): the meter in two fields, at first Apple's (`meter` `nil`);
+/// How the Studio's click counts: the meter in two fields, at first Apple's (`meter` `nil`);
 /// the tempo Auto, Apple's beats (`bpm` `nil`), or Manual, a fixed tempo typed in BPM. Manual starts from Apple's
 /// first bar.
 public struct ClickMeter: Codable, Sendable, Equatable, Hashable {
@@ -87,7 +87,7 @@ public struct ClickMeter: Codable, Sendable, Equatable, Hashable {
     /// `nil`: Apple's beats (Auto). Otherwise the track's tempo at 100%, in the meter's beats per minute
     /// (`Meter.beatUnits`: the quarter in 4/4, the eighth in 8/8, the dotted quarter in 6/8); clamped to `bpmRange`.
     public var bpm: Double?
-    /// The first click of a bar is higher; off, all the clicks are alike (Gabriele, 30/11: for the tracks where
+    /// The first click of a bar is higher; off, all the clicks are alike (for the tracks where
     /// Apple misses a change of meter).
     public var accent: Bool
 

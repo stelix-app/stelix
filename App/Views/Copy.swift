@@ -93,7 +93,7 @@ enum Copy {
 
     static var keyUnknown: String { String(localized: "key.unknown", defaultValue: "Key not detected") }
 
-    /// "Key: Cm" (English), "Tonalità: Cm" (Italian), `nil` → "Key: —", like the BPM (Gabriele, 26/11).
+    /// "Key: Cm" (English), "Tonalità: Cm" (Italian), `nil` → "Key: —", like the BPM.
     /// The key's name is the same in every language.
     static func key(_ key: MusicalKey?) -> String {
         let name = key?.name ?? noValue
@@ -112,7 +112,7 @@ enum Copy {
 
     static var transpose: String { String(localized: "transpose.label", defaultValue: "Transpose") }
 
-    /// In place of "Transpose" after a value the field refuses (Gabriele, 26/11).
+    /// In place of "Transpose" after a value the field refuses.
     static var transposeRange: String {
         String(localized: "transpose.range", defaultValue: "From −12 to +12")
     }
@@ -138,17 +138,17 @@ enum Copy {
 
     static var speed: String { String(localized: "speed.label", defaultValue: "Speed") }
 
-    /// The box under the stems with transpose, speed and the click's settings (Gabriele, 30/11).
+    /// The box under the stems with transpose, speed and the click's settings.
     static var controls: String { String(localized: "controls.title", defaultValue: "Controls") }
     /// For VoiceOver, on the box's header.
     static var controlsExpanded: String { String(localized: "controls.expanded", defaultValue: "Open") }
     static var controlsCollapsed: String { String(localized: "controls.collapsed", defaultValue: "Closed") }
 
-    /// The click's meter: a menu, or two fields, "7 / 8" (Gabriele, 30/11: "Metro" in Italian).
+    /// The click's meter: a menu, or two fields, "7 / 8" ("Metro" in Italian).
     static var meter: String { String(localized: "meter.label", defaultValue: "Meter") }
     /// In place of "Meter" after a number the fields refuse.
     static var meterExample: String { String(localized: "meter.example", defaultValue: "For example 7/8") }
-    /// The menu's first item: back to the meter Apple found, "Auto (4/4)" (Gabriele, 30/11: like the tempo's Auto).
+    /// The menu's first item: back to the meter Apple found, "Auto (4/4)", like the tempo's Auto.
     static func meterFromSong(_ meter: Meter) -> String {
         let text = meter.text
         return String(localized: "meter.fromSong", defaultValue: "Auto (\(text))")
@@ -162,7 +162,7 @@ enum Copy {
     static var meterUnit: String { String(localized: "meter.unit", defaultValue: "Beat unit") }
     /// The click's tempo: − and + around the BPM, and "Auto" lit while it follows Apple's beats.
     static var clickTempo: String { String(localized: "clickTempo.label", defaultValue: "Tempo") }
-    /// "Tempo" and a dotted quarter in 6/8: the note the BPM count (Gabriele, 30/11). The glyphs of the Musical
+    /// "Tempo" and a dotted quarter in 6/8: the note the BPM count. The glyphs of the Musical
     /// Symbols block, which the system font draws alike (U+2669 and U+266A come from another font, the dot far from
     /// the note).
     static func clickTempo(_ meter: Meter) -> String {
@@ -642,7 +642,7 @@ enum Copy {
         }
     }
 
-    // MARK: - Updates (Task 10.11, window in 1.1.0)
+    // MARK: - Updates
 
     static func updateAvailable(_ version: String) -> String {
         String(localized: "update.available", defaultValue: "Stelix \(version) is available")

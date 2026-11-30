@@ -483,7 +483,7 @@ struct StudioSessionTests {
         #expect(session.position == 2.1)
     }
 
-    // MARK: Space bar and "to the start" (Task 10.8)
+    // MARK: Space bar and "to the start"
 
     @Test func togglePlaybackPlaysThenPauses() {
         var session = Self.ready()
@@ -513,7 +513,7 @@ struct StudioSessionTests {
         #expect(empty.rewind().isEmpty)
     }
 
-    // MARK: The stems stay across sections (Task 10.8)
+    // MARK: The stems stay across sections
 
     /// The engine goes (Original, Live): the stems, the position and the saved folder stay, and the next Studio
     /// engine gets them back where they were, paused.
@@ -587,7 +587,7 @@ struct StudioSessionTests {
                 == [.setMix(Self.mix), .loadStems(Self.result(), position: 0), .setTelemetry(true)])
     }
 
-    // MARK: Play while the Studio engine starts (Task 10.10)
+    // MARK: Play while the Studio engine starts
 
     /// Back in the Studio, Play (or space) pressed while the engine starts is not lost: nothing goes to an
     /// engine that is not there, the button shows Pause at once, and the new engine starts playing.
@@ -626,7 +626,7 @@ struct StudioSessionTests {
                 == [.setMix(Self.mix), .loadStems(Self.result(), position: 0)])
     }
 
-    // MARK: The held space bar (Task 10.10)
+    // MARK: The held space bar
 
     /// The repeats of a held space bar are swallowed where the first press played (no system beep), and
     /// they do not play and pause again.
@@ -647,7 +647,7 @@ struct StudioSessionTests {
         #expect(recording.spaceKey(isRepeat: true) == nil)
     }
 
-    // MARK: Stems after the Studio was left (Task 10.10)
+    // MARK: Stems after the Studio was left
 
     /// A separation that ended in the last instants of its engine, after the user chose another section:
     /// its stems are taken, with their level, and nothing is sent (the engine is shutting down).
@@ -711,7 +711,7 @@ struct StudioSessionTests {
     }
 
     /// Play while the engine starts: the stems load stopped, and that state must not flip the button back to
-    /// Play for an instant before the engine plays (Gabriele, 13/11: the play button glitched).
+    /// Play for an instant before the engine plays (the play button glitched).
     @Test func theLoadedStateDoesNotFlipTheButtonBeforeItPlays() {
         var session = Self.ready()
         session.engineStopped()
@@ -882,7 +882,7 @@ struct StudioSessionTests {
         #expect(session.transpose.semitones == 3)
     }
 
-    // MARK: Transpose and the Studio engine (Task 11.5)
+    // MARK: Transpose and the Studio engine
 
     @Test func savedFolderFollowsTheTranspose() {
         var session = Self.ready()
@@ -944,7 +944,7 @@ struct StudioSessionTests {
         #expect(session.transpose == .off)
     }
 
-    // MARK: Speed (Task 12.1)
+    // MARK: Speed
 
     @Test func setSpeedSendsTheCommand() {
         var session = Self.ready()
@@ -1019,7 +1019,7 @@ struct StudioSessionTests {
         #expect(session.savedFolder == "/m/a")
     }
 
-    /// One folder for the stems (Gabriele, 30/11): the next save goes where the first went, until other stems arrive.
+    /// One folder for the stems: the next save goes where the first went, until other stems arrive.
     @Test func everySaveOfTheStemsGoesToTheirFolder() {
         var session = Self.ready()
         #expect(session.stemsFolder == nil)
@@ -1055,7 +1055,7 @@ struct StudioSessionTests {
         #expect(session.speed.percent == 50)
     }
 
-    // MARK: Click meter (Task 12.2)
+    // MARK: Click meter
 
     private static let elevenSixteenths = ClickMeter(meter: Meter(beats: 11, unit: 16))
 

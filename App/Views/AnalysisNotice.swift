@@ -5,8 +5,8 @@ import Observation
 import SwiftUI
 
 /// Under the transpose, before macOS 27: tempo and key need macOS 27 (MusicUnderstanding), and the line
-/// says so. The × hides it until Stelix quits; at the next launch it is there again (Gabriele,
-/// 28/11). Nothing animates.
+/// says so. The × hides it until Stelix quits; at the next launch it is there again.
+/// Nothing animates.
 struct AnalysisNotice: View {
     /// Before macOS 27; on macOS 27 too with `STELIX_SHOW_MACOS27_NOTICE=1`, to see it.
     static var applies: Bool {

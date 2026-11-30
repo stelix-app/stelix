@@ -9,14 +9,14 @@ import Foundation
 /// stays in time by itself at a seek, at another speed and in the Save.
 ///
 /// The sound is made here, not read from a file: a short decaying sine, like a wood block. The first beat of
-/// a bar, when Apple gives the bars, is higher and louder (measured on 30/11: every bar falls on a beat,
+/// a bar, when Apple gives the bars, is higher and louder (measured: every bar falls on a beat,
 /// one every 4 in 4/4, every 3 in 3/4; in odd meters Apple still counts 4).
 ///
-/// At another speed the player does not stretch this file, which would smear the clicks (Gabriele, 30/11): it
+/// At another speed the player does not stretch this file, which would smear the clicks: it
 /// plays `sound(accent:sampleRate:factor:)` on each `Hit` through a varispeed (`StudioGraph`).
 public enum ClickTrack {
-    /// Gabriele, 30/11: the pure sine of the first version, 1000 and 1600 Hz (a sine pushed towards a square was
-    /// sour, 1500 and 2200 Hz he liked less), but louder: 0.9 and 1.0 instead of 0.5 and 0.7, and a little longer.
+    /// A pure sine, 1000 and 1600 Hz (a sine pushed towards a square was sour, 1500 and 2200 Hz
+    /// sounded worse), loud: 0.9 and 1.0 instead of 0.5 and 0.7, and a little longer.
     static let toneFrequency = 1_000.0
     static let accentFrequency = 1_600.0
     static let toneAmplitude: Float = 0.9
@@ -106,7 +106,7 @@ public enum ClickTrack {
     }
 
     /// Apple's tempo counted in the beat of `meter` (Apple's found one if `nil`), as Manual counts it: the field
-    /// shows it in Auto, and Manual starts from it, so the clicks do not change when switching. On "ceilings" in
+    /// shows it in Auto, and Manual starts from it, so the clicks do not change when switching. On a track in
     /// 6/8: 74 of Apple's beats, 148 eighths, 49.3 dotted quarters a minute. `nil` without beats.
     public static func autoBPM(beats: [Double], bars: [Double]?, meter: Meter?) -> Double? {
         guard let apple = medianBPM(beats) else { return nil }

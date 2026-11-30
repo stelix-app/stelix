@@ -7,8 +7,8 @@ import MusicUnderstanding
 import StelixCore
 import Synchronization
 
-/// Beat times and keys with Apple's MusicUnderstanding framework (macOS 27, on the device, no network:
-/// piani/ricerca-bpm.md). Before macOS 27 every call gives nothing and nothing runs; the framework is
+/// Beat times and keys with Apple's MusicUnderstanding framework (macOS 27, on the device, no network).
+/// Before macOS 27 every call gives nothing and nothing runs; the framework is
 /// weak-linked (`project.yml`), so the engine still starts there.
 enum TempoAnalysis {
     static var isAvailable: Bool {
@@ -31,7 +31,7 @@ enum TempoAnalysis {
         }
     }
 
-    /// The key Apple gives for a whole file (one for the track, measured on 26/11), the longest range's;
+    /// The key Apple gives for a whole file (one for the track, measured), the longest range's;
     /// `nil` if none, on an older macOS, or for a file it cannot read. The Studio's fallback (`KeyScan`).
     static func trackKey(file url: URL) async -> MusicalKey? {
         guard #available(macOS 27, *) else { return nil }
@@ -52,7 +52,7 @@ enum TempoAnalysis {
     }
 
     /// The key alone of mono samples (a Studio window): the one of the longest range, `nil` if none.
-    /// Measured on 26/11: 0.21 s for 20 s, against 0.39 s with the rhythm.
+    /// Measured: 0.21 s for 20 s, against 0.39 s with the rhythm.
     static func key(mono samples: [Float], rate: Double) async -> MusicalKey? {
         let spans = await analyze(mono: samples, rate: rate, types: .key).keys ?? []
         return spans.max { $0.end - $0.start < $1.end - $1.start }?.key
@@ -99,14 +99,14 @@ enum TempoAnalysis {
         }
     }
 
-    /// Rhythm, and the key with `key`. Measured on 26/11 (M3 Max): the key adds about 20% on a
+    /// Rhythm, and the key with `key`. Measured on an M3 Max: the key adds about 20% on a
     /// 3-minute file and 40% on a 20 s window. Cancelled with the calling task.
     @available(macOS 27, *)
     private static func analyze(_ session: MusicUnderstandingSession, key: Bool) async throws -> MusicAnalysis {
         try await withTaskCancellationHandler {
             let result = try await session.analyze(for: key ? [.rhythm, .key] : [.rhythm])
             let beats = result.rhythm?.beats.map(\.seconds).filter(\.isFinite)
-            // The starts of the bars, each on a beat (measured on 30/11): the click's accents.
+            // The starts of the bars, each on a beat (measured): the click's accents.
             let bars = result.rhythm?.bars.map(\.seconds).filter(\.isFinite)
             let spans = result.key.map { $0.ranges.compactMap(KeySpan.init(apple:)) }
             return MusicAnalysis(beats: beats, bars: bars, keys: spans?.isEmpty == false ? spans : nil)

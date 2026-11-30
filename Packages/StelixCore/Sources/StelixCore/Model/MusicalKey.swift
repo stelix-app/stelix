@@ -3,8 +3,8 @@
 
 /// A key as a pitch class and a mode. Stelix decides the spelling itself, also at 0 semitones:
 /// for every key the one with the fewest accidentals in the key signature (Am +3 is Cm, not B♯m).
-/// F♯/G♭ and D♯m/E♭m tie at six: they follow the music around (`spelling`: G♭ among flat keys,
-/// Gabriele, 26/11), and without it take the sharps, so a key and its relative minor or major share the
+/// F♯/G♭ and D♯m/E♭m tie at six: they follow the music around (`spelling`: G♭ among flat keys),
+/// and without it take the sharps, so a key and its relative minor or major share the
 /// signature. The names are the same in every language.
 public struct MusicalKey: Sendable, Hashable, Codable {
     public enum Mode: String, Sendable, Hashable, Codable { case major, minor }

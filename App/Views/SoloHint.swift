@@ -4,7 +4,7 @@
 import SwiftUI
 
 /// The line under the stems that says how to solo one. It goes away for good at the first solo,
-/// in Live or Studio, without an animation (Gabriele, 18/11).
+/// in Live or Studio, without an animation.
 struct SoloHint: View {
     /// Set by the views on every solo; read from the panel's `defaultAppStorage`.
     static let seenKey = "soloHintSeen"

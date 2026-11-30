@@ -56,7 +56,7 @@ struct MusicalKeyTests {
         #expect(key.name == "D♯m")
     }
 
-    // MARK: The tie spelled by the music around (Gabriele, 26/11)
+    // MARK: The tie spelled by the music around
 
     @Test func tiesFollowTheSpelling() {
         #expect(MusicalKey(pitchClass: 6, mode: .major, spelling: .flats).name == "G♭")

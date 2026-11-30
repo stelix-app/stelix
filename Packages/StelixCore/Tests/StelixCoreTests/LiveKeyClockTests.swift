@@ -5,7 +5,7 @@ import Testing
 @testable import StelixCore
 
 /// When the Live analyzes: the tempo every 4 s on 20 s; the key on the last 10 s, every 2 s while none
-/// shows and every 4 s while one does (Gabriele, 26/11: the first key and the changes come sooner).
+/// shows and every 4 s while one does (the first key and the changes come sooner).
 struct LiveKeyClockTests {
     @Test func theKeyWindow() {
         #expect(LiveKeyWindow.seconds == 10)
@@ -53,7 +53,7 @@ struct LiveKeyClockTests {
     }
 }
 
-/// The gap between two songs: half a second below -60 dBFS (Gabriele, 26/11: Music plays the next song
+/// The gap between two songs: half a second below -60 dBFS (Music plays the next song
 /// at once, with only the silence the files have). It restarts the key, and on reopening the panel a
 /// key from before a gap does not come back.
 struct LivePauseWatchTests {

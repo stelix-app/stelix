@@ -5,8 +5,8 @@ import Testing
 @testable import StelixCore
 
 /// The Live key across analyses: shown once four in a row agree, then kept while the analyses stay among
-/// the chords at home in it; gone when two of the last three leave home (Gabriele, 26/11: "if it is
-/// unsure, no value", but not "—" every time the song passes through the IV).
+/// the chords at home in it; gone when two of the last three leave home (unsure,
+/// no value, but not "—" every time the song passes through the IV).
 struct KeyFollowerTests {
     static let am = MusicalKey(pitchClass: 9, mode: .minor)
     static let c = MusicalKey(pitchClass: 0, mode: .major)
@@ -103,7 +103,7 @@ struct KeyFollowerTests {
         #expect(out.last??.name == "G♭")
     }
 
-    /// F♯ or G♭ in the Live: the last analysis that leaned to a side, even an unsure one (Gabriele, 26/11).
+    /// F♯ or G♭ in the Live: the last analysis that leaned to a side, even an unsure one.
     @Test func aTieTakesTheSideOfTheMusicBefore() {
         let bFlat = MusicalKey(pitchClass: 10, mode: .major), fSharp = MusicalKey(pitchClass: 6, mode: .major)
         let out = Self.run([bFlat, fSharp, fSharp, fSharp, fSharp])

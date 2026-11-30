@@ -771,7 +771,7 @@ final class LivePipeline: @unchecked Sendable {
     var underruns: Int { state.underruns.load(ordering: .relaxed) }
 
     /// Real delay: most recent input frame minus frame being played, measured in the IOProc, plus the
-    /// time pitch's latency when the IOProc takes the transposed path (a constant: measured on 25/11).
+    /// time pitch's latency when the IOProc takes the transposed path (a constant, measured).
     var delaySeconds: Double {
         Double(state.inputEnd.load(ordering: .relaxed) - state.playEnd.load(ordering: .relaxed)
                + Int64(state.extraDelay.load(ordering: .relaxed))) / timing.deviceRate
@@ -1080,7 +1080,7 @@ private final class ModelBox: @unchecked Sendable {
 /// user's files never go here (`LogPrivacy.describe(file:)`), and the names of devices only inside
 /// `LogPrivacy.mark`: the app hides them, a terminal shows them. With Stelix dead nobody reads stderr: the
 /// write fails and the line is lost. `write(_:)` would raise an Objective-C exception there and abort the
-/// engine before it empties the temporary folder (Task 10.10).
+/// engine before it empties the temporary folder.
 func engineLog(_ message: String) {
     try? FileHandle.standardError.write(contentsOf: Data((message + "\n").utf8))
 }

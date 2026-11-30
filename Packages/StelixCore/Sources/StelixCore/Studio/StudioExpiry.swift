@@ -6,7 +6,7 @@
 /// outside, and every `check` says when to look again, so the app sleeps between two looks and does not
 /// wake at all when there are no stems (Original at rest).
 public struct StudioExpiry: Sendable, Equatable {
-    /// 10 minutes, asked by Gabriele on 13/11.
+    /// 10 minutes.
     public static let delay = 600.0
     /// While something runs with the panel closed, the next look: then the count restarts from there.
     public static let busyRecheck = 60.0
@@ -28,7 +28,7 @@ public struct StudioExpiry: Sendable, Equatable {
     /// Something runs with the panel closed: recording, separating, playing, saving. A job or a playback
     /// counts only with the Studio engine alive: after a crash, Original or Live the session may still say
     /// "playing", but nothing runs. Save copies with the app alone, in any section. An abandoned cancellation
-    /// counts until the engine answers: before, it would ignore `clearStudio` (Task 10.10).
+    /// counts until the engine answers: before, it would ignore `clearStudio`.
     public static func isBusy(session: StudioSession, studioEngineAlive: Bool, saving: Bool) -> Bool {
         if saving { return true }
         return studioEngineAlive && (session.isBusy || session.playing || session.cancelUnanswered)

@@ -23,7 +23,7 @@ struct BeatSmootherTests {
         #expect(smoothed.bars == [steady[0], steady[4]])
     }
 
-    /// Like the ballad heard on 30/11 at 2:20: the gaps jump from 0.93 to 0.76 s in one beat. The jump is spread
+    /// The gaps jump from 0.93 to 0.76 s in one beat. The jump is spread
     /// over a few beats; as many beats, none far from Apple's, the first and last where they were.
     @Test func aSuddenChangeOfTempoIsSpread() {
         let apple = Self.beats(gaps: Array(repeating: 1.0, count: 12) + [0.93] + Array(repeating: 0.76, count: 12))

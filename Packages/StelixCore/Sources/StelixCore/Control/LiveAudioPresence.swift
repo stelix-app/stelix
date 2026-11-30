@@ -6,7 +6,7 @@
 /// Silence is exact zeros or no frames at all. Some apps keep the output open while nothing plays
 /// (Safari with a paused video, Logic) and send exact zeros: at the start that is the same as a silent Mac.
 /// After the first sound a pause is not a wait: Live stays ready (the model skips windows of exact
-/// silence) until `LiveIdleTimer` turns it off after 5 minutes (Gabriele, 27/11).
+/// silence) until `LiveIdleTimer` turns it off after 5 minutes.
 public struct LiveAudioPresence: Sendable {
     public private(set) var waiting = true
 

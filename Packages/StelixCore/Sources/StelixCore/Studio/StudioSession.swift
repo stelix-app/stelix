@@ -63,7 +63,7 @@ public struct StudioSession: Sendable, Equatable {
     /// The folder in `~/Music/Stelix` where these stems were saved, if they were saved at the current transpose, speed
     /// and click; `nil` until then. Other values are another save, in the same folder (`stemsFolder`).
     public var savedFolder: String? { savedKeys.contains(SaveKey(transpose, speed, clickMeter)) ? stemsFolder : nil }
-    /// The one folder of these stems (Gabriele, 30/11): every save of them goes there; `nil` until the first. Other
+    /// The one folder of these stems: every save of them goes there; `nil` until the first. Other
     /// stems, even of the same clip with another model, get another folder.
     public private(set) var stemsFolder: String?
     /// The values these stems were saved at.
@@ -413,7 +413,7 @@ public struct StudioSession: Sendable, Equatable {
     }
 
     /// An event while another section is chosen. Only stems count: a separation that ended in the last
-    /// instants of its engine, already in its player and in the temporary folder (Task 10.10). Nothing is sent.
+    /// instants of its engine, already in its player and in the temporary folder. Nothing is sent.
     /// Without a job to belong to (it went with its engine, or the stems were forgotten) they are not taken.
     public mutating func handleOutsideStudio(_ event: Event) {
         guard case .stemsReady = event, let jobLevel else { return }

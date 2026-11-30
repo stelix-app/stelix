@@ -130,7 +130,7 @@ struct StemSaverTests {
         #expect(((try? FileManager.default.contentsOfDirectory(atPath: f.root.path)) ?? []).isEmpty)
     }
 
-    // MARK: - One folder for the stems (Gabriele, 30/11)
+    // MARK: - One folder for the stems
 
     /// Another save of the same stems, at other values, adds its files to the folder of the first.
     @Test func savingAgainAddsToTheSameFolder() throws {

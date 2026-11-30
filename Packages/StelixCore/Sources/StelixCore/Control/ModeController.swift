@@ -144,7 +144,7 @@ import Synchronization
             if engine === old { engine = nil }
             await old.terminate()
             // Stems it finished while shutting down reach the app before the next engine is made: the app
-            // keeps their folder when it prunes the temporary one (Task 10.10).
+            // keeps their folder when it prunes the temporary one.
             await waitForLastEvents(of: old)
             if pumps[ObjectIdentifier(old)] != nil { lateClosed.insert(ObjectIdentifier(old)) }
         }
@@ -209,7 +209,7 @@ import Synchronization
                 guard let self else { return }
                 guard self.engine === connection else {
                     // An engine being shut down: the rest no longer counts, but stems finished in its last
-                    // instants are already in its player and in the temporary folder (Task 10.10).
+                    // instants are already in its player and in the temporary folder.
                     if case .stemsReady = event, !self.lateClosed.contains(id) { self.eventSink?(event) }
                     continue
                 }

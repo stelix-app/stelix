@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// The transposed Live can peak above the original (measured on 26/11: up to +4 dB with AUNewTimePitch at
+/// The transposed Live can peak above the original (measured: up to +4 dB with AUNewTimePitch at
 /// +3), and the converter would clip. Stereo-linked, no lookahead (it would add delay): the gain drops at
 /// once to keep a frame under `ceiling`, then comes back with an exponential release. Under the ceiling,
 /// with the gain back at 1, the samples are not touched. No allocation, no lock: it runs in the IOProc.

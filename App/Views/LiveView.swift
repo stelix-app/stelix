@@ -47,7 +47,7 @@ struct LiveView: View {
                             onVolume: { live.setVolume(stem, $0) })
                     }
                 }
-                // Directly under the last stem (Gabriele, 13/11), the Studio's box: tempo and key where the analysis
+                // Directly under the last stem, the Studio's box: tempo and key where the analysis
                 // exists, the transpose everywhere, as wide as the Studio's.
                 ControlsSection(bpm: phase == .running ? live.tempo : nil,
                                 key: phase == .running ? live.key?.transposed(by: live.transpose.semitones) : nil,

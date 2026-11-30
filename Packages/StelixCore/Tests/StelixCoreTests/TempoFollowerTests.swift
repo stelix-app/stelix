@@ -31,7 +31,7 @@ struct TempoFollowerTests {
         #expect(Self.run([91.5, 91.6, 91.3, 91.9, 92.4]) == [91.5, 91.5, 91.5, 91.9, 92.4])
     }
 
-    /// Measured on the 41 s clip, 20 s windows every 4 s (piani/ricerca-bpm.md).
+    /// Measured on the 41 s clip, 20 s windows every 4 s.
     @Test func measuredClipStaysAtItsLevel() {
         let out = Self.run([91.5, 91.5, 91.5, 91.5, 181.2, 91.5])
         #expect(out.allSatisfy { Self.close($0, 91.5) })

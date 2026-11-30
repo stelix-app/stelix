@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Gabriele Carsana. See the NOTICE file for the additional terms.
 
 /// The name of a saved file: what changed it between brackets before the extension, "voce(+3st_80%).wav", so that
-/// every save of the same stems can sit in one folder (Gabriele, 30/11). Nothing changed: the name as it is.
+/// every save of the same stems can sit in one folder. Nothing changed: the name as it is.
 public enum SavedFileName {
     /// `base` is the app's name in its language ("voce.wav"). A stem says the semitones, if it is transposed (not the
     /// drums), and the speed. The click says the meter if chosen ("6-8": "/" cannot be in a file name), then the typed

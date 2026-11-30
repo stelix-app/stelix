@@ -5,7 +5,7 @@ import StelixCore
 import SwiftUI
 
 /// "BPM: 88.3 · Key: Cm"; "—" for a value that is missing (no tempo, or no sure key): small, gray,
-/// fixed-width digits, like the clock. The key's label stays even without a key (Gabriele, 26/11). The values follow the music (piani/ricerca-bpm.md); they
+/// fixed-width digits, like the clock. The key's label stays even without a key. The values follow the music; they
 /// change without animation.
 struct TempoLabel: View {
     let bpm: Double?

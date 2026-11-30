@@ -82,7 +82,7 @@ struct StemTransposerTests {
         #expect(zip(values, values.dropFirst()).allSatisfy { $0 <= $1 })
     }
 
-    // MARK: Speed (Task 12.1)
+    // MARK: Speed
 
     @Test(arguments: [50, 75, 125, 150])
     func lengthAtSpeed(percent: Int) throws {
@@ -225,7 +225,7 @@ struct StemSaverTransposeTests {
         #expect(zip(values, values.dropFirst()).allSatisfy { $0 <= $1 })
     }
 
-    // MARK: Speed (Task 12.1)
+    // MARK: Speed
 
     /// All 6 stems stretched and in time; the recording as it was.
     @Test func speedSaveStretchesEveryStem() throws {
@@ -282,7 +282,7 @@ struct StemSaverTransposeTests {
         #expect((try? FileManager.default.contentsOfDirectory(atPath: f.root.path))?.isEmpty ?? true)
     }
 
-    // MARK: The click (Task 12.2)
+    // MARK: The click
 
     /// The stems plus a click track at 0.5 s, a 440 Hz tone, 1 s like the others.
     private static func withClick(_ f: (base: URL, result: StemsResult, recording: URL, root: URL)) throws -> StemsResult {
@@ -299,7 +299,7 @@ struct StemSaverTransposeTests {
         return result
     }
 
-    /// Always saved when the clip has one (Gabriele, 30/11): as it is at 100%, even transposed; without the
+    /// Always saved when the clip has one: as it is at 100%, even transposed; without the
     /// provenance, since no model made it.
     @Test func clickIsSavedAsItIs() throws {
         let f = try Self.fixture()
@@ -330,7 +330,7 @@ struct StemSaverTransposeTests {
         #expect(abs(Self.frequency(window) - 440) < 4, "\(Self.frequency(window)) Hz")
     }
 
-    /// With the beats, at 75% the click is made again at that speed (Gabriele, 30/11: stretched it was smeared):
+    /// With the beats, at 75% the click is made again at that speed (stretched it would be smeared):
     /// as long as the stretched stems, the click 1 ÷ 0.75 later, with its own pitch.
     @Test func clickIsMadeAgainAtSpeed() throws {
         let f = try Self.fixture()

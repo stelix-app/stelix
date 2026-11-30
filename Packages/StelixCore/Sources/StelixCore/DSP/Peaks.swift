@@ -9,7 +9,7 @@ public enum Peaks {
     /// With the linear scale a separated stem (peaks of 0.2-0.5) filled a fifth to half of the row
     /// and a soft guitar was a flat line. A decibel scale (floor −40 or −30 dB) brought almost every
     /// stem of a mastered song to the top, as if it clipped. The square root shows the soft instruments
-    /// and keeps the loud ones higher (compared on real stems, 18/11). Only the drawing uses it:
+    /// and keeps the loud ones higher (compared on real stems). Only the drawing uses it:
     /// the peaks stay linear.
     public static func displayLevel(_ peak: Float) -> Float {
         min(max(peak, 0), 1).squareRoot()

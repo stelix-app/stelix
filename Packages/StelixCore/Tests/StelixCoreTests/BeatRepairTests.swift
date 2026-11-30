@@ -11,7 +11,7 @@ struct BeatRepairTests {
         (0..<count).map { start + Double($0) * gap }
     }
 
-    /// Like the one heard on 30/11: in a steady track 8 beats become 6 wider ones, then the tempo is back.
+    /// In a steady track 8 beats become 6 wider ones, then the tempo is back.
     @Test func missedBeatsInAShortStretchAreRestored() {
         let before = Self.steady(20)
         let stretchStart = before.last!
@@ -53,7 +53,7 @@ struct BeatRepairTests {
         #expect(BeatRepair.repair(twoTempos) == twoTempos)
     }
 
-    /// Free tempo, like the orchestral ballad heard on 30/11: a faster passage, then wider beats adding up to almost
+    /// Free tempo: a faster passage, then wider beats adding up to almost
     /// whole beats of it, then a tempo near the wider one, not the faster one. The music slowed down; Apple's beats
     /// stay (mended, a bar of Apple's 4 became 5 clicks).
     @Test func aTempoThatDoesNotComeBackStays() {
@@ -90,7 +90,7 @@ struct BeatRepairTests {
         #expect(BeatRepair.bars([0, 30], on: beats) == [0, 30])
     }
 
-    /// Heard on 30/11: a track steady at 72 BPM, where Apple went 65, 52, 48, 48, 52, 65 and back to 72. The two
+    /// A track steady at 72 BPM, where Apple went 65, 52, 48, 48, 52, 65 and back to 72. The two
     /// gaps at 65 are not off by themselves, but with them the stretch is 8 beats at 72: it is mended.
     @Test func rampsIntoAndOutOfAStretchCount() {
         let tempo = 60.0 / 72

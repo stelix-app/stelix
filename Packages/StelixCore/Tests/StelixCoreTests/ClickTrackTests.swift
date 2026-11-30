@@ -137,7 +137,7 @@ struct ClickTrackTests {
     }
 
     /// The unit is the bottom number's note, Apple's beat a quarter: 6/8 has two eighths in each beat, 6/4 one
-    /// quarter (Gabriele, 30/11), each with the accent every 6.
+    /// quarter, each with the accent every 6.
     @Test func theBottomNumberIsTheUnit() {
         let beats = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]
         let eighths = Self.hits(beats, bars: [0], Self.meter(6, 8))
@@ -151,8 +151,8 @@ struct ClickTrackTests {
         #expect(Self.seconds(fours) == beats)
     }
 
-    /// A 6/8 track Apple hears in 3 (measured on 30/11: 74 BPM, every bar 3 beats): 6/8 fills Apple's bar with
-    /// 6 clicks, two in each of its beats, the accent on its bars (Gabriele: "6 clicks in a bar, one accent").
+    /// A 6/8 track Apple hears in 3 (measured: 74 BPM, every bar 3 beats): 6/8 fills Apple's bar with
+    /// 6 clicks, two in each of its beats, the accent on its bars: 6 clicks in a bar, one accent.
     @Test func theTypedBarFillsApplesBar() {
         let beats = stride(from: 0.0, to: 7.2, by: 0.8).map { $0 }
         let bars = [0.0, 2.4, 4.8]
@@ -178,7 +178,7 @@ struct ClickTrackTests {
         #expect(Self.accents(hits).map { times[$0] } == [0, 2, 3, 5, 7, 9])
     }
 
-    /// The accent off (Gabriele, 30/11): the same clicks, all alike; in Auto too.
+    /// The accent off: the same clicks, all alike; in Auto too.
     @Test func noAccent() {
         let beats = Self.everyHalfSecond
         let plain = Self.hits(beats, bars: [0, 2], ClickMeter(accent: false))
@@ -188,7 +188,7 @@ struct ClickTrackTests {
         #expect(!ClickMeter(accent: false).isAuto)
     }
 
-    /// The unit counts too (Gabriele, 30/11: 8/8 and 8/4 were the same): on 4/4 bars 8/8 is one of Apple's bars
+    /// The unit counts too (8/8 and 8/4 are not the same): on 4/4 bars 8/8 is one of Apple's bars
     /// in eighths, 8/4 two of them in quarters, the accent every other one of Apple's bars.
     @Test func theUnitSetsHowLongTheBarIs() {
         let beats = stride(from: 0.0, to: 8, by: 0.5).map { $0 }
@@ -297,7 +297,7 @@ struct ClickTrackTests {
         #expect(Meter.common.map(\.text) == ["2/4", "3/4", "4/4", "5/4", "6/4", "3/8", "6/8", "7/8", "9/8", "12/8"])
     }
 
-    /// The note by the BPM is the beat they count: on "ceilings" (Apple: 74 a minute) 6/8 counts 49.4 dotted
+    /// The note by the BPM is the beat they count: on a 6/8 track (Apple: 74 a minute) 6/8 counts 49.4 dotted
     /// quarters, 3/4 74 quarters, 7/8 148.2 eighths, 6/4 24.7 dotted halves.
     @Test func beatNoteIsWhatTheBPMCount() throws {
         let cases: [(Int, Int, Int, Bool)] = [(4, 4, 4, false), (3, 4, 4, false), (6, 8, 4, true), (6, 4, 2, true),

@@ -74,7 +74,7 @@ struct StudioExpiryTests {
 
     /// A cancellation the engine did not answer in time (Annulla abandoned after 5 s): Record is free again, but
     /// the engine still works on the job and would ignore `clearStudio`. The stems are forgotten only once it has
-    /// answered (Task 10.10).
+    /// answered.
     @Test func anUnansweredCancelCountsAsBusyUntilTheEngineAnswers() {
         var session = StudioSession()
         _ = session.load(path: "/m/b.mp3", level: .base)

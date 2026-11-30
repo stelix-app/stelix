@@ -4,7 +4,7 @@
 import Foundation
 
 /// The folder of a Studio clip's stems: `~/Music/Stelix/<source>` for a file, `~/Music/Stelix/YYYY-MM-DD HH.mm` for a
-/// recording (Gabriele, 30/11), with " 2", " 3"… if there is already one. Every save of the same stems goes in it, what
+/// recording, with " 2", " 3"… if there is already one. Every save of the same stems goes in it, what
 /// changed in each file's name (`SavedFileName`).
 public enum StudioFolder {
     public static let defaultRoot: URL = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Music/Stelix")

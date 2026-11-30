@@ -173,7 +173,7 @@ final class EngineHost: Sendable {
         separator.stopAndWait()
         // The stems of the player outlive the engine: the app shows them again in the next Studio
         // (it empties the folder itself, on Quit and after 10 minutes of closed panel). The rest goes,
-        // and everything goes if Stelix is dead (Task 10.10).
+        // and everything goes if Stelix is dead.
         if !appAlive { engineLog("studio: Stelix is gone, the temporary folder goes too") }
         scratch.clearKeepingLoaded(appAlive: appAlive)
         stdout.sync {}

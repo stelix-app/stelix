@@ -16,7 +16,7 @@ struct StemRow: View {
     let onSolo: () -> Void
     let onVolume: (Float) -> Void
 
-    /// How long the icon is held before the solo starts (Gabriele, 18/11).
+    /// How long the icon is held before the solo starts.
     static let holdToSolo = 0.4
     private static let nameWidth: CGFloat = 76
     private static let percentWidth: CGFloat = 40
@@ -25,7 +25,7 @@ struct StemRow: View {
         HStack(spacing: Tokens.spaceS) {
             // Not a Button: a click turns the stem on or off, holding it solos it. The long press comes first,
             // so it wins over the tap: the solo starts after 0.4 s with the button still down, and releasing
-            // it then does not also toggle (measured in a key non-activating panel like Stelix's, 18/11).
+            // it then does not also toggle (measured in a key non-activating panel like Stelix's).
             StemIcon(stem: stem)
                 .foregroundStyle(control.enabled ? AnyShapeStyle(stem.color) : AnyShapeStyle(.tertiary))
                 .frame(width: Tokens.rowHeight, height: Tokens.rowHeight)
@@ -72,7 +72,7 @@ struct StemRow: View {
 
 /// The volume slider of a stem: an `NSSlider` filled with the stem color. SwiftUI's `Slider` with `.tint`,
 /// on the panel's Liquid Glass, draws the fill vibrant: pink came out light pink and orange came out yellow
-/// (measured on macOS 27, 18/11). On the same glass the AppKit slider with `trackFillColor` keeps the color.
+/// (measured on macOS 27). On the same glass the AppKit slider with `trackFillColor` keeps the color.
 struct StemSlider: NSViewRepresentable {
     let value: Double
     let color: Color

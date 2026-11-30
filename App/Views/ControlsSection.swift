@@ -21,7 +21,7 @@ enum ControlsState {
     static let studioKey = "controlsExpanded.studio"
 }
 
-/// The box under the stems, "Controls" (Gabriele, 30/11): the tempo and key that are heard in its header, then
+/// The box under the stems, "Controls": the tempo and key that are heard in its header, then
 /// `content`, every control the same shape, its name above it, on Liquid Glass. A click on the header closes it to
 /// the header alone and opens it again, at once; it stays as it was left, under `storageKey`.
 struct ControlsSection<Content: View>: View {
@@ -43,7 +43,7 @@ struct ControlsSection<Content: View>: View {
         VStack(alignment: .leading, spacing: Tokens.spaceM) {
             Button { expanded.toggle() } label: {
                 // Centered, not on the baseline: the arrow and the tempo sit halfway up the title, and closed the row is
-                // in the middle of the capsule (Gabriele, 30/11).
+                // in the middle of the capsule.
                 HStack(alignment: .center, spacing: Tokens.spaceS) {
                     Text(Copy.controls)
                         .font(Typography.title)
@@ -67,13 +67,13 @@ struct ControlsSection<Content: View>: View {
                 content
             }
         }
-        // Like every box in the panel: no animation (Gabriele).
+        // Like every box in the panel: no animation.
         .transaction { $0.animation = nil }
-        // Closed, as tall as the panel's buttons, a capsule (Gabriele, 30/11); open, the content keeps its margin below.
+        // Closed, as tall as the panel's buttons, a capsule; open, the content keeps its margin below.
         .padding(.horizontal, Tokens.spaceM)
         .padding(.top, Tokens.spaceS)
         .padding(.bottom, expanded ? Tokens.spaceM : Tokens.spaceS)
-        // Liquid Glass, like the panel's buttons (Gabriele, 30/11), a little apart from the stems above.
+        // Liquid Glass, like the panel's buttons, a little apart from the stems above.
         .stelixGlass(in: RoundedRectangle(cornerRadius: Tokens.radiusControls, style: .continuous))
         .padding(.top, Tokens.spaceS)
         .accessibilityElement(children: .contain)
@@ -112,8 +112,8 @@ struct ClickControls: View {
             HStack(alignment: .top, spacing: Tokens.spaceS) {
                 MeterControl(meter: meter, detected: detected, fromSong: fromSong,
                              onSet: onMeter, onFromSong: onMeterFromSong)
-                // Auto shows no number: the track's BPM are the header's (Gabriele, 30/11: two numbers were one too
-                // many). A typed tempo shows its BPM and the note they count.
+                // Auto shows no number: the track's BPM are the header's: two numbers
+                // would be one too many. A typed tempo shows its BPM and the note they count.
                 StepperControl(label: auto ? Copy.clickTempo : Copy.clickTempo(meter),
                                spokenLabel: auto ? nil : Copy.clickTempoSpoken(meter),
                                rangeLabel: Copy.clickTempoRange, value: bpm ?? 0,
@@ -176,7 +176,7 @@ struct ControlBox<Accessory: View, Content: View>: View {
 }
 
 /// A name and `− value +` in a capsule (the transpose, the speed, the click's tempo). The value takes a typed one
-/// too (Gabriele, 26/11): Return or leaving the field applies it; Escape drops it; one it refuses leaves the value
+/// too: Return or leaving the field applies it; Escape drops it; one it refuses leaves the value
 /// as it was and shows `rangeLabel` in place of the name until the next edit.
 struct StepperControl<Value: Equatable, Accessory: View>: View {
     let label: String
@@ -406,7 +406,7 @@ private struct MeterControl: View {
     var body: some View {
         ControlBox(label: Copy.meter, refusedLabel: Copy.meterExample, refused: refused, accessory: { EmptyView() }) {
             // A ZStack, not a Group: a Group gives each branch a background of its own, and after "Other meter…"
-            // the anchor could be left on the menu button's, gone with it, and the arrow opened nothing (Gabriele, 30/11).
+            // the anchor could be left on the menu button's, gone with it, and the arrow opened nothing.
             ZStack {
                 if showsFields { fields } else { menuButton }
             }
@@ -414,7 +414,7 @@ private struct MeterControl: View {
         }
     }
 
-    /// Apple's meter shows "Auto", like the tempo; the menu says which one it is, "Auto (4/4)" (Gabriele, 30/11).
+    /// Apple's meter shows "Auto", like the tempo; the menu says which one it is, "Auto (4/4)".
     private var menuButton: some View {
         Button(action: showMenu) {
             HStack(spacing: Tokens.spaceXS) {

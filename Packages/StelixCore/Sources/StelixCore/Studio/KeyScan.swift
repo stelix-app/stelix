@@ -23,7 +23,7 @@ public struct KeyScan: Codable, Sendable, Equatable {
     public static let seconds = 20.0
     public static let hop = 4.0
     /// Windows analyzed at once: one, so the scan takes as little as it can from the separation it runs
-    /// alongside (Gabriele, 27/11). The near ones still come first, in about a second.
+    /// alongside. The near ones still come first, in about a second.
     public static let concurrent = 1
 
     /// The source's duration as the engine read it: it fixes the windows.

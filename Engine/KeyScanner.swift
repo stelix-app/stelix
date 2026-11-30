@@ -7,7 +7,7 @@ import StelixCore
 import Synchronization
 
 /// The Studio key over the clip (`KeyScan`), in the background: it starts with the separation and the
-/// stems never wait for it (Gabriele, 26/11). One window at a time at low priority, the one nearest to
+/// stems never wait for it. One window at a time at low priority, the one nearest to
 /// where the user listens first. Its windows reach the app only once the stems are there (`deliver`),
 /// then at most twice a second and at the end.
 final class KeyScanner: Sendable {

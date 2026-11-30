@@ -3,16 +3,16 @@
 
 import Foundation
 
-/// Apple's beats, as many, moved a little so the tempo changes evenly (Gabriele, 30/11: "if the track slows down
-/// the click slows down, if it speeds up the click speeds up", without the click slowing too much and then
-/// catching up all at once). Minimises
+/// Apple's beats, as many, moved a little so the tempo changes evenly: if the track slows down
+/// the click slows down, if it speeds up the click speeds up, without the click slowing too much and then
+/// catching up all at once. Minimises
 ///
 ///     Σ ((x_i − a_i) ÷ g_i)²  +  evenness × Σ ((x_{i+1} − 2 x_i + x_{i−1}) ÷ g_i)²
 ///
 /// (a: Apple's beats, g: the gap around each), each beat at most `reach` of its gap from Apple's, the first and
 /// the last where they are. A steady tempo stays exactly as it is.
 ///
-/// Measured on 30/11 (piani/2026-11-30-click-rubato.md): on a piano-only track against the beats Apple finds on
+/// Measured: on a piano-only track against the beats Apple finds on
 /// the whole band, 97.2% of the beats right instead of 96.9% and 20.4 ms off instead of 21.5; on rubato test
 /// tracks with known beats, 4.0–4.6 ms off instead of 5.3–6.2 and the largest jump of tempo halved. A tracker
 /// following the stems' onsets did worse (76.7%), and weighing the onsets added nothing.

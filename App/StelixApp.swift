@@ -109,7 +109,7 @@ struct LaunchOptions {
                 live.resetForNewEngine()
                 studio.resetForNewEngine()
                 // The old engine is already off: what it left (a crash, a job cut short) goes, the stems
-                // the Studio still shows stay (Task 10.8).
+                // the Studio still shows stay.
                 if ownsScratch { StudioScratch.clear(keeping: studio.keptFolder) }
                 if demo { return DemoEngine() }
                 let url = Bundle.main.url(forAuxiliaryExecutable: "StelixEngine")
@@ -172,7 +172,7 @@ struct LaunchOptions {
         return ModelStore(destination: empty, sources: [])
     }
 
-    /// The update check, or nil while there's nowhere to ask (no public repository yet, Task 10.0)
+    /// The update check, or nil while there's nowhere to ask (no public repository yet)
     /// or the app has no version. A snapshot gets a made-up newer release and no network.
     private static func makeUpdates(_ options: LaunchOptions, defaults: UserDefaults) -> UpdateCenter? {
         let info = Bundle.main.infoDictionary

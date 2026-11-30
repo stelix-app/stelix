@@ -19,15 +19,15 @@ import AVFoundation
 ///
 /// The click (`Stem.click`, when the track has beats) goes wherever the drums go (`Stem.followsDrums`): never
 /// transposed. With its clicks (`clicks`, for the meter chosen) its node plays them one by one rather than the
-/// file, so a new meter is heard at the next scheduling. At another speed a time pitch would smear them
-/// (Gabriele, 30/11): it goes through a varispeed of its own instead, `clickSpeed`, which runs at the same rate and so lives in
+/// file, so a new meter is heard at the next scheduling. At another speed a time pitch would smear them:
+/// it goes through a varispeed of its own instead, `clickSpeed`, which runs at the same rate and so lives in
 /// the same time as the drums, and its node plays clicks made for that speed (`ClickTrack.sound`), as late as
 /// the time pitch delays the drums more than the varispeed (`clickShiftFrames`). Without the beats it is
 /// stretched with the drums: a time pitch has one input, so the two meet in `drumsMixer` first.
 ///
 /// Between two clicks the click node has nothing to play, and a mixer skips such an input together with the
-/// change of its volume, until the next click: muted between two clicks, the next one was still heard (Gabriele,
-/// 30/11, measured with the microphone). So the click goes first through a mixer of its own, `clickMixer`, kept
+/// change of its volume, until the next click: muted between two clicks, the next one was still heard
+/// (measured with the microphone). So the click goes first through a mixer of its own, `clickMixer`, kept
 /// busy by `clickKeeper`, a node looping silence: there the node's volume takes effect at once.
 ///
 /// Offline, in manual rendering, the time pitch pulls its input ahead instead and hides the delay: the tests
@@ -148,7 +148,7 @@ public final class StudioGraph {
 
     /// How many frames of the files have been heard since the nodes started, from the clock node's sample
     /// time (`playerTime`), never below 0. Stretched, the drums' node counts the file frames its time pitch
-    /// has pulled, `factor` per output frame (measured on 28/11): what is still inside the time pitch and the
+    /// has pulled, `factor` per output frame (measured): what is still inside the time pitch and the
     /// limiter is their output delay in file frames. The time pitch's reported latency is off by about 11 ms
     /// at 50% and 3 ms at 125% (measured): enough for a cursor.
     public func heardFrames(clockSampleTime: AVAudioFramePosition) -> AVAudioFramePosition {
@@ -205,8 +205,8 @@ public final class StudioGraph {
     /// File frames by which the clicks are scheduled later than in the file, so they come out of the varispeed
     /// with the drums out of their time pitch: the difference of the two latencies, which are in output frames,
     /// times the speed (the node's time runs `factor` per output frame). The time pitch's reported latency,
-    /// 2048 + 2048 ÷ speed, is off: the drums start about 2560 + 1536 ÷ speed frames later at 44.1 kHz (measured
-    /// on 28/11, and on 30/11 on a snare-like hit), 11 ms less at 50%; corrected here, the click starts within
+    /// 2048 + 2048 ÷ speed, is off: the drums start about 2560 + 1536 ÷ speed frames later at 44.1 kHz (measured,
+    /// also on a snare-like hit), 11 ms less at 50%; corrected here, the click starts within
     /// 3 ms of a drum hit at every speed.
     public var clickShiftFrames: Int {
         let factor = speed.factor

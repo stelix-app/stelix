@@ -3,7 +3,7 @@
 
 /// The local tempo from the beat times of an analysis (Apple's MusicUnderstanding in the engine):
 /// 60 over the median of the intervals around a point. The median ignores a missed or an extra
-/// beat; a tempo that moves moves the number. See piani/ricerca-bpm.md.
+/// beat; a tempo that moves moves the number.
 public struct TempoMap: Sendable, Equatable {
     /// Intervals each side of the point: 9 in all, about 6 s at 90 BPM.
     public static let halfSpan = 4

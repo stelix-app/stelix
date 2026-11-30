@@ -12,9 +12,9 @@ public protocol PitchShifter: AnyObject {
     func process(_ input: UnsafePointer<Float>, _ output: UnsafeMutablePointer<Float>, frames: Int)
 }
 
-/// Apple's AUNewTimePitch (format converter, rate 1), part of macOS: chosen on 25/11 against Signalsmith
+/// Apple's AUNewTimePitch (format converter, rate 1), part of macOS: chosen against Signalsmith
 /// Stretch. It pulls its input from a render callback in blocks as long as the ones given to `process`
-/// (measured on 25/11: no FIFO needed), so the callback reads the block being processed.
+/// (measured: no FIFO needed), so the callback reads the block being processed.
 public final class AppleTimePitch: PitchShifter, @unchecked Sendable {
     public private(set) var latencyFrames = 0
     private let unit: AudioUnit

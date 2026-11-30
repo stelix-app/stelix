@@ -181,7 +181,7 @@ struct StudioView: View {
                 PresetBar(selected: studio.mix.matchingPreset) { studio.apply($0) }
                 VStack(alignment: .leading, spacing: Tokens.spaceS) {
                     stems(result)
-                    // Under the last stem, above play and "to the start", as in Live (Gabriele, 13/11).
+                    // Under the last stem, above play and "to the start", as in Live.
                     // The tempo that is heard: the track's times the speed.
                     ControlsSection(bpm: result.bpm(at: studio.position).map { $0 * studio.speed.factor },
                                     key: result.key(at: studio.position)?.transposed(by: studio.transpose.semitones),
@@ -253,7 +253,7 @@ struct StudioView: View {
 
     private func stems(_ result: StemsResult) -> some View {
         VStack(alignment: .leading, spacing: Tokens.spaceS) {
-            // The click, when the clip has one, last (Gabriele, 30/11): the mix has it only then.
+            // The click, when the clip has one, last: the mix has it only then.
             ForEach(Array(Stem.studioTracks.enumerated()), id: \.element) { index, stem in
                 if let control = studio.mix.controls[stem] {
                     VStack(alignment: .leading, spacing: 0) {

@@ -7,7 +7,7 @@ import Synchronization
 /// The Studio's temporary folder: recordings and stems live here until the user
 /// presses Save. Each track has its own folder `root/<UUID>`; only the one with the stems in the
 /// player and the one of the job in progress remain, the others are deleted as soon as they are no longer needed.
-/// The stems outlive their engine (Task 10.8): the Studio shows them again after Original or Live. An engine
+/// The stems outlive their engine: the Studio shows them again after Original or Live. An engine
 /// that exits keeps only the folder of its player; the app keeps only the folder of the stems it shows
 /// before every new engine, and empties everything at launch, on Quit and after 10 minutes of closed panel.
 public final class StudioScratch: Sendable {

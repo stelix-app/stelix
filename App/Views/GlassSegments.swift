@@ -3,7 +3,7 @@
 
 import SwiftUI
 
-/// One choice among a few, as one horizontal glass capsule (Gabriele, 30/11): the items side by side inside it, the
+/// One choice among a few, as one horizontal glass capsule: the items side by side inside it, the
 /// chosen one on an accent glass capsule that slides to it like the mode selector's (`ModePicker.slide`). As tall as
 /// the panel's buttons. `selected` `nil` lights none (a hand-made mix): the capsule goes, and comes back at once.
 struct GlassSegments<Item: Hashable>: View {

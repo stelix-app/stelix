@@ -33,7 +33,7 @@ struct LiveAudioPresenceTests {
     }
 
     @Test func silenceAfterSoundNeverWaitsAgain() {
-        // Paused while choosing the next song: Live stays ready, no "Waiting" (Gabriele, 27/11).
+        // Paused while choosing the next song: Live stays ready, no "Waiting".
         // The 5 minutes of LiveIdleTimer still turn it off.
         var presence = LiveAudioPresence()
         _ = presence.observe(signal: true)

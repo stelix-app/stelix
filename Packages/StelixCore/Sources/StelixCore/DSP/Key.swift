@@ -57,7 +57,7 @@ public struct KeyMap: Sendable, Equatable {
 }
 
 /// The Live key across analyses of a sliding window. A key shows once the last `confirmations` analyses
-/// agree on it (Gabriele, 26/11: an unsure key shows no value): Apple's estimates wobble on harder or less
+/// agree on it (an unsure key shows no value): Apple's estimates wobble on harder or less
 /// tonal music (relative keys, fifths), and the first ones, on a few seconds of music, are the least
 /// reliable. Once shown it stays while the analyses move among the chords at home in it (a song passing
 /// through its IV or V is still in its key), and goes when `leaveAway` of the last `leaveWindow` are away
@@ -117,7 +117,7 @@ public struct KeyFollower: Sendable, Equatable {
 
 /// The Live key window: the last `seconds` of music, shorter than the tempo's 20 s so a new key fills it
 /// sooner; analyzed every `hop(keyShown:)` seconds, more often while no key shows, so the first key and a
-/// new one after a change come sooner (Gabriele, 26/11).
+/// new one after a change come sooner.
 public enum LiveKeyWindow {
     public static let seconds = 10.0
     public static let searchingHop = 2.0
@@ -152,7 +152,7 @@ public struct LiveAnalysisClock: Sendable, Equatable {
     }
 }
 
-/// The gap between two songs: `seconds` below `LiveTempoWindow.threshold` (Gabriele, 26/11: a player
+/// The gap between two songs: `seconds` below `LiveTempoWindow.threshold` (a player
 /// that starts the next song at once leaves only the silence of the files, often under a second). It
 /// restarts the Live key, the key window starts after it, and a key from before a gap does not come back
 /// when the panel reopens. The tempo keeps its own, longer pause.
