@@ -50,7 +50,8 @@ struct LiveView: View {
                 // Directly under the last stem (Gabriele, 13/11), the Studio's box: tempo and key where the analysis
                 // exists, the transpose everywhere, as wide as the Studio's.
                 ControlsSection(bpm: phase == .running ? live.tempo : nil,
-                                key: phase == .running ? live.key?.transposed(by: live.transpose.semitones) : nil) {
+                                key: phase == .running ? live.key?.transposed(by: live.transpose.semitones) : nil,
+                                storageKey: ControlsState.liveKey) {
                     HStack(alignment: .top, spacing: Tokens.spaceS) {
                         StepperControl(label: Copy.transpose, rangeLabel: Copy.transposeRange,
                                        value: live.transpose, format: Copy.transposeValue,

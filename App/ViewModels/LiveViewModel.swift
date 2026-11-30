@@ -145,8 +145,10 @@ import StelixCore
         [.startLive(level: level, mix: mix)] + (transpose.isOff ? [] : [.setTranspose(semitones: transpose.semitones)])
     }
 
-    /// A new engine is about to be born: nothing the old one said is valid anymore.
+    /// A new engine is about to be born: nothing the old one said is valid anymore. Live starts with the Controls box
+    /// closed: opened by hand, it stays as it was left until Live ends, by choice or for silence.
     func resetForNewEngine() {
+        defaults.set(false, forKey: ControlsState.liveKey)
         phase = nil
         stats = nil
         levels = [:]

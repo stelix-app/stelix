@@ -184,7 +184,8 @@ struct StudioView: View {
                     // Under the last stem, above play and "to the start", as in Live (Gabriele, 13/11).
                     // The tempo that is heard: the track's times the speed.
                     ControlsSection(bpm: result.bpm(at: studio.position).map { $0 * studio.speed.factor },
-                                    key: result.key(at: studio.position)?.transposed(by: studio.transpose.semitones)) {
+                                    key: result.key(at: studio.position)?.transposed(by: studio.transpose.semitones),
+                                    storageKey: ControlsState.studioKey) {
                         HStack(alignment: .top, spacing: Tokens.spaceS) {
                             StepperControl(label: Copy.transpose, rangeLabel: Copy.transposeRange,
                                            value: studio.transpose, format: Copy.transposeValue,

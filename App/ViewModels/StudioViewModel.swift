@@ -627,7 +627,7 @@ import UniformTypeIdentifiers
     /// it is opened by hand (Gabriele, 30/11). Change Model keeps the clip's folder, and the box as it was.
     private func adoptedStems(after before: StemsResult?) {
         if session.result?.folder != before?.folder {
-            defaults.set(false, forKey: ControlsState.expandedKey)
+            defaults.set(false, forKey: ControlsState.studioKey)
         }
         levels = [:]
         changingModel = false
