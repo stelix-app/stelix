@@ -13,19 +13,22 @@ enum MusicAnalysis {
     }
 }
 
+/// Where the Controls box keeps whether it is open, read from the panel's `defaultAppStorage`; the Studio closes it
+/// for a new clip.
+enum ControlsState {
+    static let expandedKey = "controlsExpanded"
+}
+
 /// The box under the stems, "Controls" (Gabriele, 30/11): the tempo and key that are heard in its header, then
 /// `content`, every control the same shape, its name above it, on Liquid Glass. A click on the header closes it to
 /// the header alone and opens it again, at once (Gabriele, 30/11); it stays as it was left, in Live and Studio.
 struct ControlsSection<Content: View>: View {
-    /// Read from the panel's `defaultAppStorage`.
-    static var expandedKey: String { "controlsExpanded" }
-
     let bpm: Double?
     /// Already transposed: the key that is heard.
     let key: MusicalKey?
     @ViewBuilder let content: Content
 
-    @AppStorage(ControlsSection.expandedKey) private var expanded = true
+    @AppStorage(ControlsState.expandedKey) private var expanded = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.spaceM) {

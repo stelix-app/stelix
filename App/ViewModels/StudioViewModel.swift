@@ -586,7 +586,7 @@ import UniformTypeIdentifiers
             let before = session.result
             session.handleOutsideStudio(event)
             guard session.result != before else { return }
-            adoptedStems()
+            adoptedStems(after: before)
             // The panel may have closed with nothing to forget: now there is, and the 10 minutes start.
             if !panelOpen {
                 expiryTask?.cancel()
@@ -605,8 +605,9 @@ import UniformTypeIdentifiers
         case .levels(let newLevels):
             levels = newLevels
         case .stemsReady:
+            let before = session.result
             send(session.handle(event, level: level))
-            adoptedStems()
+            adoptedStems(after: before)
             // The engine's player has its own mix: the one chosen here is sent to it.
             controller?.send(.setMix(mix))
             if panelOpen { controller?.send(.setTelemetry(true)) }
@@ -622,8 +623,12 @@ import UniformTypeIdentifiers
 
     // MARK: - Supporto
 
-    /// New stems in the session, in the Studio or after it was left.
-    private func adoptedStems() {
+    /// New stems in the session, in the Studio or after it was left. The stems of another clip close the Controls box:
+    /// it is opened by hand (Gabriele, 30/11). Change Model keeps the clip's folder, and the box as it was.
+    private func adoptedStems(after before: StemsResult?) {
+        if session.result?.folder != before?.folder {
+            defaults.set(false, forKey: ControlsState.expandedKey)
+        }
         levels = [:]
         changingModel = false
         // The click comes in off with the first clip that has one, and goes with a clip that has none.
