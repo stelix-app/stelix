@@ -24,7 +24,7 @@ struct ModePicker: View {
         _shown = State(initialValue: controller.selected)
     }
 
-    static let height: CGFloat = 32
+    static let height = Tokens.buttonHeight
     /// The slide: soft, no bounce. Only `shown` changes inside the animation.
     static let slide = Animation.smooth(duration: 0.3)
 

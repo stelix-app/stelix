@@ -70,12 +70,14 @@ struct StudioView: View {
                         Button { studio.record() } label: {
                             Label(Copy.studioRecord, systemImage: "record.circle.fill")
                                 .frame(maxWidth: .infinity)
+                                .stelixButtonLabel()
                         }
                         .stelixGlassButton(prominent: true)
                         .tint(.red)
                         Button { studio.chooseFile() } label: {
                             Label(Copy.studioChooseFile, systemImage: "folder")
                                 .frame(maxWidth: .infinity)
+                                .stelixButtonLabel()
                         }
                         .stelixGlassButton()
                     }
@@ -104,6 +106,7 @@ struct StudioView: View {
         return HStack(spacing: Tokens.spaceM) {
             Button { studio.stop() } label: {
                 Label(Copy.studioStop, systemImage: "stop.fill")
+                    .stelixButtonLabel()
             }
             .stelixGlassButton(prominent: true)
             .tint(.red)
@@ -122,8 +125,8 @@ struct StudioView: View {
             Text(Copy.studioLevel)
                 .font(.callout)
                 .foregroundStyle(.secondary)
-            StudioLevelPicker(selected: studio.level, locked: nil, enabled: studio.looksAvailable) { studio.choose($0) }
-                .frame(maxWidth: .infinity)
+            GlassSegments(items: StudioLevel.allCases, selected: studio.level, enabled: studio.looksAvailable,
+                          title: Copy.name) { studio.choose($0) }
             if studio.level == .base {
                 Text(Copy.studioBaseHint)
                     .font(.caption)
@@ -151,8 +154,10 @@ struct StudioView: View {
                 Spacer()
                 Button { studio.cancel() } label: {
                     Text(Copy.studioCancel)
+                        .stelixButtonLabel()
                 }
                 .stelixGlassButton()
+                .controlSize(.large)
             }
         }
     }
@@ -282,6 +287,7 @@ struct StudioView: View {
                 Button { studio.rewind() } label: {
                     Image(systemName: "backward.end.fill")
                         .frame(width: 20)
+                        .stelixButtonLabel()
                 }
                 .stelixGlassButton()
                 .controlSize(.large)
@@ -289,6 +295,7 @@ struct StudioView: View {
                 Button { studio.playing ? studio.pause() : studio.play() } label: {
                     Image(systemName: studio.playing ? "pause.fill" : "play.fill")
                         .frame(width: 20)
+                        .stelixButtonLabel()
                 }
                 .stelixGlassButton()
                 .controlSize(.large)
@@ -306,12 +313,14 @@ struct StudioView: View {
                         .accessibilityLabel(Copy.studioSave)
                     Button { studio.cancelSave() } label: {
                         Text(Copy.studioCancel)
+                            .stelixButtonLabel()
                     }
                     .stelixGlassButton()
                     .controlSize(.large)
                 } else if studio.session.savedFolder == nil {
                     Button { studio.save() } label: {
                         Label(Copy.studioSave, systemImage: "square.and.arrow.down")
+                            .stelixButtonLabel()
                     }
                     .stelixGlassButton(prominent: true)
                     .controlSize(.large)
@@ -319,6 +328,7 @@ struct StudioView: View {
                 } else {
                     Button { studio.revealInFinder() } label: {
                         Label(Copy.studioShowInFinder, systemImage: "folder")
+                            .stelixButtonLabel()
                     }
                     .stelixGlassButton()
                     .controlSize(.large)
@@ -419,52 +429,6 @@ struct StudioDrop: DropDelegate {
             Task { @MainActor in studio.load(url) }
         }
         return true
-    }
-}
-
-/// Native full-width segmented control for the Studio level
-/// (same scheme as the Live's `LevelPicker`, which is private and tied to `LiveLevel`).
-private struct StudioLevelPicker: NSViewRepresentable {
-    let selected: StudioLevel
-    let locked: StudioLevel?
-    let enabled: Bool
-    let onSelect: (StudioLevel) -> Void
-
-    func makeNSView(context: Context) -> NSSegmentedControl {
-        let control = NSSegmentedControl(
-            labels: StudioLevel.allCases.map(Copy.name),
-            trackingMode: .selectOne,
-            target: context.coordinator,
-            action: #selector(Coordinator.changed(_:)))
-        control.segmentDistribution = .fillEqually
-        control.controlSize = .small
-        control.font = .systemFont(ofSize: NSFont.systemFontSize(for: .small))
-        control.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        control.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        return control
-    }
-
-    func updateNSView(_ control: NSSegmentedControl, context: Context) {
-        context.coordinator.onSelect = onSelect
-        let shown = locked ?? selected
-        control.selectedSegment = StudioLevel.allCases.firstIndex(of: shown) ?? 0
-        for (i, level) in StudioLevel.allCases.enumerated() {
-            control.setEnabled(locked == nil || level == locked, forSegment: i)
-        }
-        control.isEnabled = enabled
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(onSelect: onSelect) }
-
-    @MainActor final class Coordinator: NSObject {
-        var onSelect: (StudioLevel) -> Void
-
-        init(onSelect: @escaping (StudioLevel) -> Void) { self.onSelect = onSelect }
-
-        @objc func changed(_ sender: NSSegmentedControl) {
-            guard StudioLevel.allCases.indices.contains(sender.selectedSegment) else { return }
-            onSelect(StudioLevel.allCases[sender.selectedSegment])
-        }
     }
 }
 

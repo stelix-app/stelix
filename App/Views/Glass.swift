@@ -24,6 +24,11 @@ extension View {
         }
     }
 
+    /// A large glass button's label, so that the button is `Tokens.buttonHeight` whatever it holds.
+    func stelixButtonLabel() -> some View {
+        frame(height: Tokens.buttonLabelHeight)
+    }
+
     /// The glass button style (`prominent`: filled with the accent). Before macOS 26: bordered.
     @ViewBuilder
     func stelixGlassButton(prominent: Bool = false) -> some View {

@@ -18,6 +18,10 @@ enum Tokens {
     static let radiusPanel: CGFloat = 20
     static let radiusBanner: CGFloat = 12
     static let rowHeight: CGFloat = 28
+    /// Every button of the panel, the mode selector, the presets and the levels (Gabriele, 30/11).
+    static let buttonHeight: CGFloat = 32
+    /// The label inside a large glass button, which adds 6 pt above and below: the button comes out `buttonHeight`.
+    static let buttonLabelHeight: CGFloat = 20
 
     /// The "Controls" box under the stems and its capsules.
     static let radiusControls: CGFloat = 16

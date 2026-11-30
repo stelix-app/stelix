@@ -186,46 +186,8 @@ struct LiveLevelSection: View {
             Text(Copy.liveModel)
                 .font(.callout)
                 .foregroundStyle(.secondary)
-            LevelPicker(selected: live.level) { live.selectLevel($0) }
-                .frame(maxWidth: .infinity)
+            GlassSegments(items: LiveLevel.allCases, selected: live.level, title: Copy.name) { live.selectLevel($0) }
         }
     }
 }
 
-/// Native full-width segmented control (SwiftUI's segmented Picker does not widen the segments).
-private struct LevelPicker: NSViewRepresentable {
-    let selected: LiveLevel
-    let onSelect: (LiveLevel) -> Void
-
-    func makeNSView(context: Context) -> NSSegmentedControl {
-        let control = NSSegmentedControl(
-            labels: LiveLevel.allCases.map(Copy.name),
-            trackingMode: .selectOne,
-            target: context.coordinator,
-            action: #selector(Coordinator.changed(_:)))
-        control.segmentDistribution = .fillEqually
-        control.controlSize = .small
-        control.font = .systemFont(ofSize: NSFont.systemFontSize(for: .small))
-        control.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        control.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        return control
-    }
-
-    func updateNSView(_ control: NSSegmentedControl, context: Context) {
-        context.coordinator.onSelect = onSelect
-        control.selectedSegment = LiveLevel.allCases.firstIndex(of: selected) ?? 0
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(onSelect: onSelect) }
-
-    @MainActor final class Coordinator: NSObject {
-        var onSelect: (LiveLevel) -> Void
-
-        init(onSelect: @escaping (LiveLevel) -> Void) { self.onSelect = onSelect }
-
-        @objc func changed(_ sender: NSSegmentedControl) {
-            guard LiveLevel.allCases.indices.contains(sender.selectedSegment) else { return }
-            onSelect(LiveLevel.allCases[sender.selectedSegment])
-        }
-    }
-}

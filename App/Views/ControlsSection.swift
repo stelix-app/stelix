@@ -33,7 +33,9 @@ struct ControlsSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.spaceM) {
             Button { expanded.toggle() } label: {
-                HStack(alignment: .firstTextBaseline, spacing: Tokens.spaceS) {
+                // Centered, not on the baseline: the arrow and the tempo sit halfway up the title, and closed the row is
+                // in the middle of the capsule (Gabriele, 30/11).
+                HStack(alignment: .center, spacing: Tokens.spaceS) {
                     Text(Copy.controls)
                         .font(Typography.title)
                     Image(systemName: expanded ? "chevron.down" : "chevron.right")
@@ -44,6 +46,8 @@ struct ControlsSection<Content: View>: View {
                         TempoLabel(bpm: bpm, key: key)
                     }
                 }
+                // With the margins below, closed the box is exactly as tall as the panel's buttons.
+                .frame(height: Tokens.buttonHeight - 2 * Tokens.spaceS)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -56,7 +60,10 @@ struct ControlsSection<Content: View>: View {
         }
         // Like every box in the panel: no animation (Gabriele).
         .transaction { $0.animation = nil }
-        .padding(Tokens.spaceM)
+        // Closed, as tall as the panel's buttons, a capsule (Gabriele, 30/11); open, the content keeps its margin below.
+        .padding(.horizontal, Tokens.spaceM)
+        .padding(.top, Tokens.spaceS)
+        .padding(.bottom, expanded ? Tokens.spaceM : Tokens.spaceS)
         // Liquid Glass, like the panel's buttons (Gabriele, 30/11), a little apart from the stems above.
         .stelixGlass(in: RoundedRectangle(cornerRadius: Tokens.radiusControls, style: .continuous))
         .padding(.top, Tokens.spaceS)
