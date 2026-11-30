@@ -42,9 +42,9 @@ struct TransposeTests {
         #expect(Transpose(typed: text) == nil)
     }
 
-    /// The suffix of a saved Studio folder: a plain hyphen, safe in file names.
-    @Test(arguments: [(0, ""), (3, " +3 st"), (-5, " -5 st"), (12, " +12 st"), (-12, " -12 st")])
-    func folderSuffix(semitones: Int, suffix: String) {
-        #expect(Transpose(semitones: semitones).folderSuffix == suffix)
+    /// The tag in a saved stem's name: a plain hyphen, safe in file names; none when off.
+    @Test(arguments: [(0, nil), (3, "+3st"), (-5, "-5st"), (12, "+12st"), (-12, "-12st")] as [(Int, String?)])
+    func fileTag(semitones: Int, tag: String?) {
+        #expect(Transpose(semitones: semitones).fileTag == tag)
     }
 }

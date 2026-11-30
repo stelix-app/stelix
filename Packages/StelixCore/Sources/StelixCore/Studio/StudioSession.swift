@@ -60,11 +60,14 @@ public struct StudioSession: Sendable, Equatable {
     public private(set) var source: Source?
     /// The level the loaded stems were made with.
     public private(set) var stemsLevel: StudioLevel?
-    /// The folder in `~/Music/Stelix` where these stems were saved at the current transpose and speed;
-    /// `nil` until saved at those values. Another transpose or speed is another save, in a new folder.
-    public var savedFolder: String? { savedFolders[SaveKey(transpose, speed, clickMeter)] }
-    /// The saved folders of these stems, by semitones and speed.
-    private var savedFolders: [SaveKey: String] = [:]
+    /// The folder in `~/Music/Stelix` where these stems were saved, if they were saved at the current transpose, speed
+    /// and click; `nil` until then. Other values are another save, in the same folder (`stemsFolder`).
+    public var savedFolder: String? { savedKeys.contains(SaveKey(transpose, speed, clickMeter)) ? stemsFolder : nil }
+    /// The one folder of these stems (Gabriele, 30/11): every save of them goes there; `nil` until the first. Other
+    /// stems, even of the same clip with another model, get another folder.
+    public private(set) var stemsFolder: String?
+    /// The values these stems were saved at.
+    private var savedKeys: Set<SaveKey> = []
     private struct SaveKey: Hashable, Sendable {
         let semitones: Int
         let percent: Int
@@ -227,7 +230,8 @@ public struct StudioSession: Sendable, Equatable {
     public mutating func markSaved(_ folder: String, transpose: Transpose? = nil, speed: Speed? = nil,
                                    clickMeter: ClickMeter? = nil) {
         guard result != nil else { return }
-        savedFolders[SaveKey(transpose ?? self.transpose, speed ?? self.speed, clickMeter ?? self.clickMeter)] = folder
+        stemsFolder = folder
+        savedKeys.insert(SaveKey(transpose ?? self.transpose, speed ?? self.speed, clickMeter ?? self.clickMeter))
     }
 
     /// The space bar: only where the play button is, with the stems ready.
@@ -364,7 +368,8 @@ public struct StudioSession: Sendable, Equatable {
             result = newResult
             source = jobSource
             stemsLevel = jobLevel ?? stemsLevel ?? level
-            savedFolders = [:]
+            savedKeys = []
+            stemsFolder = nil
             if jobIsNewClip {
                 transpose = .off
                 speed = .normal
@@ -437,7 +442,8 @@ public struct StudioSession: Sendable, Equatable {
             result = nil
             source = nil
             stemsLevel = nil
-            savedFolders = [:]
+            savedKeys = []
+            stemsFolder = nil
             transpose = .off
             speed = .normal
             clickMeter = .auto

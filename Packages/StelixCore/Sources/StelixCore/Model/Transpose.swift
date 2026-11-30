@@ -43,9 +43,9 @@ public struct Transpose: Sendable, Equatable, Hashable {
     /// One semitone down; stays at -12.
     public func lowered() -> Transpose { Transpose(semitones: semitones - 1) }
 
-    /// Appended to the name of a saved Studio folder: "" when off, " +3 st", " -5 st".
+    /// In the name of a saved stem (`SavedFileName`): `nil` when off, "+3st", "-5st".
     /// A plain hyphen, not the typographic minus: it is a file name.
-    public var folderSuffix: String {
-        isOff ? "" : " \(semitones > 0 ? "+" : "-")\(abs(semitones)) st"
+    public var fileTag: String? {
+        isOff ? nil : "\(semitones > 0 ? "+" : "-")\(abs(semitones))st"
     }
 }

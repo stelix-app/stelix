@@ -3,25 +3,24 @@
 
 import Foundation
 
-/// The folder of a Studio job: `~/Music/Stelix/YYYY-MM-DD HH.mm[ source]`, with " 2",
-/// " 3"… if there is already one in the same minute. It holds the recording and the 6 stems.
+/// The folder of a Studio clip's stems: `~/Music/Stelix/<source>` for a file, `~/Music/Stelix/YYYY-MM-DD HH.mm` for a
+/// recording (Gabriele, 30/11), with " 2", " 3"… if there is already one. Every save of the same stems goes in it, what
+/// changed in each file's name (`SavedFileName`).
 public enum StudioFolder {
     public static let defaultRoot: URL = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Music/Stelix")
 
-    /// Creates the folder and returns it. `sourceName` is the name of the loaded file: the
-    /// extension is removed and "/" and ":" become "-". A transpose adds " +3 st" after it, a speed
-    /// " 75%" after that, before any " 2". If it cannot be created: `EngineFailure` "folder".
-    public static func make(root: URL = defaultRoot, date: Date, sourceName: String?,
-                            transpose: Transpose = .off, speed: Speed = .normal) throws(EngineFailure) -> URL {
+    /// Creates the folder and returns it. `sourceName` is the name of the loaded file: the extension is removed, "/" and
+    /// ":" become "-", leading dots go (a hidden folder, or the root itself); nothing left: the date. If it cannot be
+    /// created: `EngineFailure` "folder".
+    public static func make(root: URL = defaultRoot, date: Date, sourceName: String?) throws(EngineFailure) -> URL {
         let failure = EngineFailure(.musicFolder)
         let fileManager = FileManager.default
         do { try fileManager.createDirectory(at: root, withIntermediateDirectories: true) } catch { throw failure }
 
         var base = stamp(date)
         if let source = sourceName.map(sanitized), !source.isEmpty {
-            base += " " + source
+            base = source
         }
-        base += transpose.folderSuffix + speed.folderSuffix
         var index = 1
         while true {
             let folder = root.appending(path: index == 1 ? base : "\(base) \(index)", directoryHint: .isDirectory)
@@ -52,10 +51,11 @@ public enum StudioFolder {
         }
         stem = stem.replacingOccurrences(of: "/", with: "-")
             .replacingOccurrences(of: ":", with: "-")
-        // NAME_MAX is 255 bytes: with the date (17), the transpose and speed suffixes (at most 12,
-        // " -12 st 150%") and a " N" about 220 bytes remain; the source is kept under 200, in whole characters, counted in the
-        // decomposed form that reaches the file system.
+        // NAME_MAX is 255 bytes: the source is kept under 200, in whole characters, counted in the decomposed form that
+        // reaches the file system, with room for " 2".
         while stem.decomposedStringWithCanonicalMapping.utf8.count > maxSourceBytes { stem.removeLast() }
+        stem = stem.trimmingCharacters(in: .whitespaces)
+        while stem.hasPrefix(".") { stem.removeFirst() }
         return stem.trimmingCharacters(in: .whitespaces)
     }
 

@@ -44,8 +44,8 @@ public struct Speed: Sendable, Equatable, Hashable {
         return Speed(percent: below)
     }
 
-    /// Appended to the name of a saved Studio folder, after the semitones: "" at 100, " 75%".
-    public var folderSuffix: String {
-        isNormal ? "" : " \(percent)%"
+    /// In the name of a saved stem (`SavedFileName`), after the semitones: `nil` at 100, "75%".
+    public var fileTag: String? {
+        isNormal ? nil : "\(percent)%"
     }
 }

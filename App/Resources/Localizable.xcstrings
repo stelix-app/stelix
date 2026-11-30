@@ -1310,6 +1310,23 @@
         }
       }
     },
+    "file.tag.noAccent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "noaccent"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "senzaaccento"
+          }
+        }
+      }
+    },
     "file.vocals": {
       "extractionState": "manual",
       "localizations": {

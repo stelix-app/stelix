@@ -34,7 +34,7 @@ struct StemSaverTests {
         defer { try? FileManager.default.removeItem(at: f.base) }
         let folder = try StemSaver.save(f.result, recording: nil, sourceName: "a.mp3", root: f.root, date: Self.date(),
                                         names: Self.english, recordingName: "recording.wav")
-        #expect(folder.lastPathComponent == "2026-11-08 15.30 a")
+        #expect(folder.lastPathComponent == "a")
         let names = Set(try FileManager.default.contentsOfDirectory(atPath: folder.path))
         #expect(names == ["vocals.wav", "drums.wav", "bass.wav", "other.wav", "piano.wav", "guitar.wav"])
         #expect(try Data(contentsOf: folder.appending(path: Stem.vocals.fileName)) == Data(Stem.vocals.rawValue.utf8))
@@ -128,6 +128,63 @@ struct StemSaverTests {
                                         names: Self.english, recordingName: "recording.wav")
         }
         #expect(((try? FileManager.default.contentsOfDirectory(atPath: f.root.path)) ?? []).isEmpty)
+    }
+
+    // MARK: - One folder for the stems (Gabriele, 30/11)
+
+    /// Another save of the same stems, at other values, adds its files to the folder of the first.
+    @Test func savingAgainAddsToTheSameFolder() throws {
+        let f = try Self.fixture()
+        defer { try? FileManager.default.removeItem(at: f.base) }
+        let first = try StemSaver.save(f.result, recording: f.recording, sourceName: "a.mp3", root: f.root,
+                                       date: Self.date(), names: Self.english, recordingName: "recording.wav")
+        let second = try StemSaver.save(f.result, recording: f.recording, sourceName: "a.mp3", root: f.root,
+                                        date: Self.date(), names: { "\($0.rawValue)(80%).wav" },
+                                        recordingName: "recording.wav", into: first)
+        #expect(second == first)
+        let names = Set(try FileManager.default.contentsOfDirectory(atPath: first.path))
+        let expected = Set(Stem.studio.flatMap { ["\($0.rawValue).wav", "\($0.rawValue)(80%).wav"] })
+        #expect(names == expected.union(["recording.wav"]))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: f.root.path) == ["a"])
+    }
+
+    /// A file already there with the same name is the same save: it is left as it is.
+    @Test func filesAlreadyThereAreKept() throws {
+        let f = try Self.fixture()
+        defer { try? FileManager.default.removeItem(at: f.base) }
+        let folder = f.root.appending(path: "a")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("mine".utf8).write(to: folder.appending(path: "vocals.wav"))
+        _ = try StemSaver.save(f.result, recording: nil, sourceName: "a.mp3", root: f.root, date: Self.date(),
+                               names: Self.english, recordingName: "recording.wav", into: folder)
+        #expect(try Data(contentsOf: folder.appending(path: "vocals.wav")) == Data("mine".utf8))
+        #expect(try Data(contentsOf: folder.appending(path: "bass.wav")) == Data("bass".utf8))
+    }
+
+    /// A failure in a folder saved before takes away only what this save wrote.
+    @Test func failureInAnExistingFolderRemovesOnlyItsOwnFiles() throws {
+        let f = try Self.fixture()
+        defer { try? FileManager.default.removeItem(at: f.base) }
+        let folder = f.root.appending(path: "a")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("keep".utf8).write(to: folder.appending(path: "keep.wav"))
+        try FileManager.default.removeItem(atPath: f.result.files[.drums]!)
+        #expect(throws: (any Error).self) {
+            try StemSaver.save(f.result, recording: nil, sourceName: "a.mp3", root: f.root, date: Self.date(),
+                               names: Self.english, recordingName: "recording.wav", into: folder)
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["keep.wav"])
+    }
+
+    /// The folder of the first save was removed by hand: it is made again, with the same name.
+    @Test func aRemovedFolderIsMadeAgain() throws {
+        let f = try Self.fixture()
+        defer { try? FileManager.default.removeItem(at: f.base) }
+        let folder = f.root.appending(path: "a")
+        let saved = try StemSaver.save(f.result, recording: nil, sourceName: "a.mp3", root: f.root, date: Self.date(),
+                                       names: Self.english, recordingName: "recording.wav", into: folder)
+        #expect(saved.lastPathComponent == "a")
+        #expect(FileManager.default.fileExists(atPath: folder.appending(path: "vocals.wav").path))
     }
 
     /// A full disk is told apart from other errors: copyItem throws `fileWriteOutOfSpace` with `ENOSPC`

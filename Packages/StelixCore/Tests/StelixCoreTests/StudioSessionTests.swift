@@ -1010,15 +1010,25 @@ struct StudioSessionTests {
     @Test func otherSpeedIsAnotherSave() {
         var session = Self.ready()
         session.setTranspose(Transpose(semitones: 3))
-        session.markSaved("/m/a +3 st", transpose: Transpose(semitones: 3), speed: .normal)
+        session.markSaved("/m/a", transpose: Transpose(semitones: 3), speed: .normal)
         #expect(!session.canSave)
         session.setSpeed(Speed(percent: 75))
         #expect(session.canSave && session.savedFolder == nil)
-        session.markSaved("/m/a +3 st 75%")
+        session.markSaved("/m/a")
         session.setSpeed(.normal)
-        #expect(session.savedFolder == "/m/a +3 st")
+        #expect(session.savedFolder == "/m/a")
+    }
+
+    /// One folder for the stems (Gabriele, 30/11): the next save goes where the first went, until other stems arrive.
+    @Test func everySaveOfTheStemsGoesToTheirFolder() {
+        var session = Self.ready()
+        #expect(session.stemsFolder == nil)
+        session.markSaved("/m/a")
         session.setSpeed(Speed(percent: 75))
-        #expect(session.savedFolder == "/m/a +3 st 75%")
+        #expect(session.stemsFolder == "/m/a")
+        _ = session.load(path: "/m/a.mp3", level: .base)
+        _ = session.handle(.stemsReady(Self.result("/m/a2")), level: .base)
+        #expect(session.stemsFolder == nil)
     }
 
     @Test func markSavedUsesTheSpeedTheSaveStartedWith() {
@@ -1080,13 +1090,14 @@ struct StudioSessionTests {
         #expect(session.clickMeter == .auto)
     }
 
-    /// The saved click follows the meter: another meter is another save.
+    /// The saved click follows the meter: another meter is another save, in the same folder.
     @Test func otherClickMeterIsAnotherSave() {
         var session = Self.ready()
         session.markSaved("/m/a")
         session.setClickMeter(Self.elevenSixteenths)
-        #expect(session.canSave)
-        session.markSaved("/m/a 2", clickMeter: Self.elevenSixteenths)
+        #expect(session.canSave && session.savedFolder == nil)
+        session.markSaved("/m/a", clickMeter: Self.elevenSixteenths)
+        #expect(!session.canSave)
         session.setClickMeter(.auto)
         #expect(session.savedFolder == "/m/a")
     }

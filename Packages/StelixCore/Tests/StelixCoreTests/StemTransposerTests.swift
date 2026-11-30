@@ -160,7 +160,7 @@ struct StemSaverTransposeTests {
         defer { try? FileManager.default.removeItem(at: f.base) }
         let folder = try StemSaver.save(f.result, recording: nil, sourceName: "a.mp3", root: f.root, date: Self.date(),
                                         names: Self.english, recordingName: "recording.wav", transpose: .off)
-        #expect(folder.lastPathComponent == "2026-11-08 15.30 a")
+        #expect(folder.lastPathComponent == "a")
         for stem in Stem.studio {
             #expect(try Data(contentsOf: folder.appending(path: "\(stem.rawValue).wav"))
                     == Data(contentsOf: URL(fileURLWithPath: f.result.files[stem]!)))
@@ -172,7 +172,7 @@ struct StemSaverTransposeTests {
         defer { try? FileManager.default.removeItem(at: f.base) }
         let folder = try StemSaver.save(f.result, recording: f.recording, sourceName: "a.mp3", root: f.root, date: Self.date(),
                                         names: Self.english, recordingName: "recording.wav", transpose: Transpose(semitones: 3))
-        #expect(folder.lastPathComponent == "2026-11-08 15.30 a +3 st")
+        #expect(folder.lastPathComponent == "a")
         #expect(try Data(contentsOf: folder.appending(path: "drums.wav")) == Data(contentsOf: URL(fileURLWithPath: f.result.files[.drums]!)))
         #expect(try Data(contentsOf: folder.appending(path: "recording.wav")) == Data(contentsOf: f.recording))
         for stem in Stem.studio where stem != .drums {
@@ -238,7 +238,7 @@ struct StemSaverTransposeTests {
                                         names: Self.english, recordingName: "recording.wav",
                                         transpose: Transpose(semitones: 3), speed: Speed(percent: 75),
                                         progress: { value in seen.withLock { $0.append(value) } })
-        #expect(folder.lastPathComponent == "2026-11-08 15.30 a +3 st 75%")
+        #expect(folder.lastPathComponent == "a")
         #expect(try Data(contentsOf: folder.appending(path: "recording.wav")) == Data(contentsOf: f.recording))
         let length = Int((44_100 / 0.75).rounded())
         for stem in Stem.studio {

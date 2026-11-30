@@ -38,10 +38,10 @@ struct SpeedTests {
         #expect(Speed(typed: text) == nil)
     }
 
-    @Test func folderSuffixAndFactor() {
-        #expect(Speed.normal.folderSuffix == "")
-        #expect(Speed(percent: 75).folderSuffix == " 75%")
-        #expect(Speed(percent: 125).folderSuffix == " 125%")
+    @Test func fileTagAndFactor() {
+        #expect(Speed.normal.fileTag == nil)
+        #expect(Speed(percent: 75).fileTag == "75%")
+        #expect(Speed(percent: 125).fileTag == "125%")
         #expect(Speed(percent: 75).factor == 0.75)
         #expect(Speed.normal.factor == 1)
     }

@@ -391,7 +391,8 @@ import UniformTypeIdentifiers
     /// Copies the stems (and the recording, if they come from there) into a new folder of `~/Music/Stelix`,
     /// with the current date. The copy runs off the MainActor: 20 minutes are about 2.5 GB. With a transpose
     /// the stems but the drums are transposed, at another speed all the stems are stretched (the values when
-    /// Save is pressed: they can change meanwhile), with a progress bar and Cancel.
+    /// Save is pressed: they can change meanwhile), with a progress bar and Cancel. Every save of the same stems goes
+    /// in their one folder, what changed in each file's name (Gabriele, 30/11).
     func save() {
         guard session.canSave, !saving, let result = session.result, let source = session.source else { return }
         saving = true
@@ -413,7 +414,13 @@ import UniformTypeIdentifiers
         }
         let date = Date()
         // The names of the saved files are in the language of whoever uses Stelix; inside they stay in English.
-        let names = Dictionary(uniqueKeysWithValues: Stem.allCases.map { ($0, Copy.savedFileName($0)) })
+        let heardBPM = clickMeter.bpm.map { Copy.clickBPM($0 * speed.factor) }
+        let noAccent = Copy.savedNoAccentTag
+        let names = Dictionary(uniqueKeysWithValues: Stem.allCases.map {
+            ($0, SavedFileName.name(Copy.savedFileName($0), stem: $0, transpose: transpose, speed: speed,
+                                    clickMeter: clickMeter, heardBPM: heardBPM, noAccent: noAccent))
+        })
+        let folder = session.stemsFolder.map { URL(fileURLWithPath: $0, isDirectory: true) }
         let recordingName = Copy.savedRecordingFileName
         // Each saved stem says in its metadata that a model separated it, and which one.
         let provenance = StemProvenance(software: AppInfo.software,
@@ -430,7 +437,8 @@ import UniformTypeIdentifiers
                     return .success(try StemSaver.save(result, recording: recording, sourceName: sourceName, date: date,
                                                        names: { names[$0] ?? $0.fileName }, recordingName: recordingName,
                                                        provenance: provenance, transpose: transpose, speed: speed,
-                                                       clickMeter: clickMeter, cancel: cancel, progress: progress))
+                                                       clickMeter: clickMeter, into: folder, cancel: cancel,
+                                                       progress: progress))
                 } catch is CancellationError {
                     return nil
                 } catch {

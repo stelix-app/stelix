@@ -14,11 +14,12 @@ struct StudioFolderTests {
         FileManager.default.temporaryDirectory.appending(path: "StudioFolderTests-\(UUID().uuidString)/Stelix")
     }
 
-    @Test func namesWithDateAndSource() throws {
+    /// A file's folder is its name alone (Gabriele, 30/11); a recording has none and takes the date.
+    @Test func namesWithSourceOnly() throws {
         let root = Self.tempRoot()
         defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
         let folder = try StudioFolder.make(root: root, date: Self.date(2026, 11, 7, 13, 5), sourceName: "Song.mp3")
-        #expect(folder.lastPathComponent == "2026-11-07 13.05 Song")
+        #expect(folder.lastPathComponent == "Song")
         #expect(folder.deletingLastPathComponent().standardizedFileURL == root.standardizedFileURL)
         var isDirectory: ObjCBool = false
         #expect(FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory) && isDirectory.boolValue)
@@ -36,14 +37,14 @@ struct StudioFolderTests {
         defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
         let date = Self.date(2026, 11, 7, 13, 5)
         let names = try (0..<3).map { _ in try StudioFolder.make(root: root, date: date, sourceName: "Song.mp3").lastPathComponent }
-        #expect(names == ["2026-11-07 13.05 Song", "2026-11-07 13.05 Song 2", "2026-11-07 13.05 Song 3"])
+        #expect(names == ["Song", "Song 2", "Song 3"])
     }
 
     @Test func sanitizesSlashAndColon() throws {
         let root = Self.tempRoot()
         defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
         let folder = try StudioFolder.make(root: root, date: Self.date(2026, 11, 7, 13, 5), sourceName: "a/b:c.wav")
-        #expect(folder.lastPathComponent == "2026-11-07 13.05 a-b-c")
+        #expect(folder.lastPathComponent == "a-b-c")
     }
 
     /// The folder name comes from the name of the user's file: whatever it is, the folder is created
@@ -55,7 +56,7 @@ struct StudioFolderTests {
         defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
         let folder = try StudioFolder.make(root: root, date: Self.date(2026, 11, 7, 13, 5), sourceName: name)
         #expect(folder.deletingLastPathComponent().standardizedFileURL == root.standardizedFileURL)
-        #expect(folder.lastPathComponent.hasPrefix("2026-11-07 13.05"))
+        #expect(!folder.lastPathComponent.hasPrefix("."))
         #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == [folder.lastPathComponent])
     }
 
@@ -69,54 +70,19 @@ struct StudioFolderTests {
         let first = try StudioFolder.make(root: root, date: date, sourceName: long).lastPathComponent
         let second = try StudioFolder.make(root: root, date: date, sourceName: long).lastPathComponent
         // The file system receives the decomposed form (NFD): "è" weighs 3 bytes, not 2.
-        #expect(first.decomposedStringWithCanonicalMapping.utf8.count <= 220)
-        #expect(first.hasPrefix("2026-11-07 13.05 èèè"))
+        #expect(first.decomposedStringWithCanonicalMapping.utf8.count <= 200)
+        #expect(first.hasPrefix("èèè"))
         #expect(first.allSatisfy { $0 == "è" || !$0.isLetter })
         #expect(second == first + " 2")
-        // The transpose suffix still fits under NAME_MAX.
-        let transposed = try StudioFolder.make(root: root, date: date, sourceName: long, transpose: Transpose(semitones: -12)).lastPathComponent
-        #expect(transposed.hasSuffix(" -12 st"))
-        #expect(transposed.decomposedStringWithCanonicalMapping.utf8.count <= 230)
     }
 
-    @Test func transposedFolderHasTheSemitones() throws {
+    /// A name that is only dots or spaces would be the root itself or a hidden folder: the date instead.
+    @Test(arguments: [".", "..", "...mp3", " .wav", ".hidden"])
+    func dotNamesTakeTheDate(name: String) throws {
         let root = Self.tempRoot()
         defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
-        let date = Self.date(2026, 11, 7, 13, 5)
-        let up = try StudioFolder.make(root: root, date: date, sourceName: "Song.mp3", transpose: Transpose(semitones: 3))
-        let again = try StudioFolder.make(root: root, date: date, sourceName: "Song.mp3", transpose: Transpose(semitones: 3))
-        let down = try StudioFolder.make(root: root, date: date, sourceName: nil, transpose: Transpose(semitones: -5))
-        #expect(up.lastPathComponent == "2026-11-07 13.05 Song +3 st")
-        #expect(again.lastPathComponent == "2026-11-07 13.05 Song +3 st 2")
-        #expect(down.lastPathComponent == "2026-11-07 13.05 -5 st")
-    }
-
-    /// The speed goes after the semitones (Gabriele, 28/11), before any " 2"; nothing at 100%.
-    @Test func speedSuffixComesAfterTheSemitones() throws {
-        let root = Self.tempRoot()
-        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
-        let date = Self.date(2026, 11, 7, 13, 5)
-        let both = try StudioFolder.make(root: root, date: date, sourceName: "Clip.m4a",
-                                         transpose: Transpose(semitones: 3), speed: Speed(percent: 75))
-        let again = try StudioFolder.make(root: root, date: date, sourceName: "Clip.m4a",
-                                          transpose: Transpose(semitones: 3), speed: Speed(percent: 75))
-        let slow = try StudioFolder.make(root: root, date: date, sourceName: "Clip.m4a", speed: Speed(percent: 75))
-        let normal = try StudioFolder.make(root: root, date: date, sourceName: "Other.m4a", speed: .normal)
-        #expect(both.lastPathComponent == "2026-11-07 13.05 Clip +3 st 75%")
-        #expect(again.lastPathComponent == "2026-11-07 13.05 Clip +3 st 75% 2")
-        #expect(slow.lastPathComponent == "2026-11-07 13.05 Clip 75%")
-        #expect(normal.lastPathComponent == "2026-11-07 13.05 Other")
-    }
-
-    /// The longest suffixes still fit under NAME_MAX, with room for " 2".
-    @Test func longestSuffixesFitUnderNameMax() throws {
-        let root = Self.tempRoot()
-        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
-        let long = String(repeating: "è", count: 300) + ".mp3"
-        let name = try StudioFolder.make(root: root, date: Self.date(2026, 11, 7, 13, 5), sourceName: long,
-                                         transpose: Transpose(semitones: -12), speed: Speed(percent: 150)).lastPathComponent
-        #expect(name.hasSuffix(" -12 st 150%"))
-        #expect(name.decomposedStringWithCanonicalMapping.utf8.count <= 240)
+        let folder = try StudioFolder.make(root: root, date: Self.date(2026, 11, 7, 13, 5), sourceName: name)
+        #expect(folder.lastPathComponent == (name == ".hidden" ? "hidden" : "2026-11-07 13.05"))
     }
 
     @Test func unwritableRootThrowsFolderFailure() throws {

@@ -367,6 +367,9 @@ enum Copy {
     }
 
     /// The saved stem's file name in Music, in the user's language: "vocals.wav", "voce.wav".
+    /// In a saved click's name when the accent is off: one word, like the other tags.
+    static var savedNoAccentTag: String { String(localized: "file.tag.noAccent", defaultValue: "noaccent") }
+
     static func savedFileName(_ stem: Stem) -> String {
         switch stem {
         case .vocals: String(localized: "file.vocals", defaultValue: "vocals.wav")

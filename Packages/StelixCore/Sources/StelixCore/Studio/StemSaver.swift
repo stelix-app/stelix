@@ -5,20 +5,22 @@ import AVFoundation
 import Foundation
 import Synchronization
 
-/// Save: copies the stems from the temporary folder into a new `StudioFolder` folder
-/// (`~/Music/Stelix/YYYY-MM-DD HH.mm[ name]`). It copies, not moves: the player has them open.
+/// Save: copies the stems from the temporary folder into their `StudioFolder` folder (`~/Music/Stelix/<name>`), a new
+/// one the first time, the same one for every later save of the same stems. It copies, not moves: the player has
+/// them open.
 public enum StemSaver {
     /// The 6 stems with the names in `names`, plus `recording` as `recordingName` if present. The names are given by
-    /// the app, in the language of whoever uses Stelix ("voce.wav" in Italian). If anything fails, the
-    /// new folder is deleted and the error propagates.
+    /// the app, in the language of whoever uses Stelix ("voce.wav" in Italian), with what changed (`SavedFileName`).
+    /// `folder`: the one of an earlier save of these stems, made again if removed; `nil`: a new one. A file already
+    /// there with the same name is the same save and is left as it is. If anything fails, a new folder is deleted, in
+    /// an earlier one only the files this save wrote, and the error propagates.
     ///
     /// With `provenance` every saved stem says, in its own metadata, which software and which models
     /// made it (`WavInfo`). Only the copies: the temporary stems are open in the player. The
     /// recording is the audio as it was captured, and stays as it is.
     ///
-    /// With a `transpose` other than 0 the folder carries the semitones; the drums and the recording are
-    /// copied as they are, the other 5 stems go through `StemTransposer`, in parallel. With a `speed` other
-    /// than 100% the folder carries it too, after the semitones, and all 6 stems go through it, the drums with
+    /// With a `transpose` other than 0 the drums and the recording are copied as they are, the other 5 stems go
+    /// through `StemTransposer`, in parallel. With a `speed` other than 100% all 6 stems go through it, the drums with
     /// 0 semitones; the recording is still copied as it is. `progress` gets 0...1 at most every 1%, ending
     /// at 1; `cancel` stops it with `CancellationError`, and the folder goes as after any error.
     ///
@@ -29,11 +31,21 @@ public enum StemSaver {
                             root: URL = StudioFolder.defaultRoot, date: Date,
                             names: (Stem) -> String, recordingName: String,
                             provenance: StemProvenance? = nil, transpose: Transpose = .off,
-                            speed: Speed = .normal, clickMeter: ClickMeter = .auto, cancel: SaveCancel? = nil,
+                            speed: Speed = .normal, clickMeter: ClickMeter = .auto, into existing: URL? = nil,
+                            cancel: SaveCancel? = nil,
                             progress: (@Sendable (Double) -> Void)? = nil) throws -> URL {
         let fm = FileManager.default
-        let folder = try StudioFolder.make(root: root, date: date, sourceName: sourceName, transpose: transpose,
-                                           speed: speed)
+        let folder: URL
+        if let existing {
+            do { try fm.createDirectory(at: existing, withIntermediateDirectories: true) } catch {
+                throw EngineFailure(.musicFolder)
+            }
+            folder = existing
+        } else {
+            folder = try StudioFolder.make(root: root, date: date, sourceName: sourceName)
+        }
+        // Listed before they are written: a half-written one goes too.
+        var written: [URL] = []
         do {
             var shifted: [Shift] = []
             for stem in Stem.studioTracks {
@@ -42,6 +54,8 @@ public enum StemSaver {
                     throw CocoaError(.fileNoSuchFile)
                 }
                 let saved = folder.appending(path: names(stem))
+                if fm.fileExists(atPath: saved.path) { continue }
+                written.append(saved)
                 let semitones = stem.followsDrums ? 0 : transpose.semitones
                 if stem == .click, let beats = result.beats, !beats.isEmpty {
                     try writeClick(beats: beats, bars: result.bars, meter: clickMeter, like: URL(fileURLWithPath: path),
@@ -56,16 +70,22 @@ public enum StemSaver {
                 try transposeAll(shifted, speed: speed, cancel: cancel, progress: progress)
             }
             if let provenance {
-                for stem in Stem.studio {
+                for stem in Stem.studio where written.contains(folder.appending(path: names(stem))) {
                     try WavInfo.append(software: provenance.software, comment: provenance.comment,
                                        to: folder.appending(path: names(stem)))
                 }
             }
-            if let recording {
-                try fm.copyItem(at: recording, to: folder.appending(path: recordingName))
+            let savedRecording = folder.appending(path: recordingName)
+            if let recording, !fm.fileExists(atPath: savedRecording.path) {
+                written.append(savedRecording)
+                try fm.copyItem(at: recording, to: savedRecording)
             }
         } catch {
-            try? fm.removeItem(at: folder)
+            if existing == nil {
+                try? fm.removeItem(at: folder)
+            } else {
+                for url in written { try? fm.removeItem(at: url) }
+            }
             throw error
         }
         return folder
