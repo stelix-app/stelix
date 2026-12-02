@@ -80,11 +80,29 @@ struct ControlsSection<Content: View>: View {
     }
 }
 
+/// The line under the click's row while the click is on, in the Live and in the Studio.
+struct ClickNote: View {
+    let text: AttributedString
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Tokens.spaceXS) {
+            Image(systemName: "info.circle")
+                .foregroundStyle(Stem.click.color)
+                .accessibilityHidden(true)
+            Text(text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.caption)
+        .transaction { $0.animation = nil }
+    }
+}
+
 /// The click's settings, in the box when the clip has a click: meter and tempo side by side, the accent under them.
 struct ClickControls: View {
     /// The one in use: typed or chosen, or Apple's.
     let meter: Meter
-    let detected: Meter
+    /// Apple's, for the menu's "Auto (4/4)"; `nil` in the Live, where it is not known here: "Auto".
+    let detected: Meter?
     /// No meter chosen: Apple's.
     let fromSong: Bool
     let accent: Bool
@@ -143,6 +161,25 @@ struct ClickControls: View {
             }
             .padding(.horizontal, Tokens.spaceXS)
         }
+    }
+}
+
+/// A control's name above a short sentence where the control does not apply (the Live's speed), as tall as the
+/// controls beside it.
+struct NoteControl: View {
+    let label: String
+    let text: String
+
+    var body: some View {
+        ControlBox(label: label, refusedLabel: label, refused: false, accessory: { EmptyView() }) {
+            Text(text)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: Tokens.controlHeight, alignment: .leading)
+                .padding(.horizontal, Tokens.spaceXS)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -392,7 +429,7 @@ private struct AutoChip: View {
 /// have, or "Other meter…", shows two fields, "7 / 8", with the menu's arrow at the right.
 private struct MeterControl: View {
     let meter: Meter
-    let detected: Meter
+    let detected: Meter?
     let fromSong: Bool
     let onSet: (Meter) -> Void
     let onFromSong: () -> Void

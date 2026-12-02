@@ -61,6 +61,8 @@ struct LineCodecTests {
         .keyScan(folder: "/f", KeyScan(duration: 30, windows: [KeyWindow(index: 2, key: MusicalKey(pitchClass: 0, mode: .major))])),
         .tempo(bpm: 91.5),
         .tempo(bpm: nil),
+        .clickTempo(bpm: 49.4),
+        .clickTempo(bpm: nil),
         .key(MusicalKey(pitchClass: 9, mode: .minor)),
         .key(nil),
         .player(position: 1.5, duration: 10, playing: true),

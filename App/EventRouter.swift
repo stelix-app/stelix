@@ -20,7 +20,7 @@ import StelixCore
         switch event {
         case .ready:
             break
-        case .live, .liveStats, .measuredDelay, .tempo, .key:
+        case .live, .liveStats, .measuredDelay, .tempo, .clickTempo, .key:
             live?.handle(event)
         case .recording, .recorded, .job, .stemsReady, .player, .keyScan:
             studio?.handle(event)

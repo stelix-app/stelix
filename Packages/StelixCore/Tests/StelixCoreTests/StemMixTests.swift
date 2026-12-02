@@ -145,17 +145,55 @@ struct StemMixTests {
         #expect(without.matchingPreset == .all)
     }
 
-    /// Like any other stem: the presets and the solos turn it on and off.
-    @Test func presetsAndSolosTouchTheClick() {
+    /// The presets act on the instruments only: the click stays on or off as it was. The solo, like any stem, also
+    /// turns it off.
+    @Test func presetsLeaveTheClickAndSolosTurnItOff() {
         let mix = StemMix.allOn(Stem.studio).fitting(Stem.studioTracks)
-        #expect(mix.matchingPreset == nil)
-        #expect(mix.applying(.all).controls[.click]?.enabled == true)
-        #expect(mix.applying(.noVoice).controls[.click]?.enabled == true)
-        #expect(mix.applying(.all).applying(.soloVoice).controls[.click]?.enabled == false)
+        for off in [false, true] {
+            var start = mix
+            start.controls[.click]?.enabled = !off
+            for preset in Preset.allCases {
+                let after = start.applying(preset)
+                #expect(after.controls[.click]?.enabled == !off)
+                for stem in Stem.studio { #expect(after.controls[stem]?.enabled == preset.enables(stem)) }
+                #expect(after.matchingPreset == preset)
+            }
+        }
+        // The highlight ignores the click.
+        var clickOn = mix
+        clickOn.controls[.click]?.enabled = true
+        #expect(clickOn.matchingPreset == .all)
+        #expect(clickOn.applying(.soloVoice).matchingPreset == .soloVoice)
         #expect(mix.applying(.all).soloing(.guitar).controls[.click]?.enabled == false)
         let click = mix.soloing(.click)
         #expect(click.soloStem == .click)
         #expect(click.controls.filter { $0.value.enabled }.keys.sorted { $0.rawValue < $1.rawValue } == [.click])
+    }
+
+    /// Switching presets: the click plays along with whatever the presets leave on, if it was on, and never comes in
+    /// by itself.
+    @Test func theClickStaysThroughPresetSwitches() {
+        var on = StemMix.allOn(Stem.studio).fitting(Stem.studioTracks).applying(.noVoice)
+        on.controls[.click]?.enabled = true
+        let all = on.applying(.all)
+        #expect(all.controls.values.allSatisfy { $0.enabled })
+        #expect(all.applying(.soloVoice).controls.filter { $0.value.enabled }.keys.sorted { $0.rawValue < $1.rawValue }
+                == [.click, .vocals])
+        let off = StemMix.allOn(Stem.studio).fitting(Stem.studioTracks).applying(.noVoice).applying(.all)
+        #expect(off.controls[.click]?.enabled == false)
+        #expect(off.controls.filter { $0.key != .click }.values.allSatisfy { $0.enabled })
+        #expect(off.applying(.soloVoice).effectiveGain(.click) == 0)
+    }
+
+    @Test func withClickOffTouchesOnlyTheClick() {
+        var mix = StemMix.allOn(Stem.studio).fitting(Stem.studioTracks)
+        mix.controls[.click] = StemControl(enabled: true, volume: 0.4)
+        mix.controls[.bass]?.enabled = false
+        let off = mix.withClickOff()
+        #expect(off.controls[.click] == StemControl(enabled: false, volume: 0.4))
+        #expect(off.controls[.bass]?.enabled == false)
+        #expect(off.controls.filter { $0.key != .click } == mix.controls.filter { $0.key != .click })
+        #expect(StemMix.allOn(Stem.live).withClickOff() == StemMix.allOn(Stem.live))
     }
 
     /// The tracks a clip has, in UI order: the click last, only with its file.
@@ -177,5 +215,38 @@ struct StemMixTests {
         waveforms[.drums] = [Float](repeating: 0.5, count: 600)
         let loud = StemsResult(folder: "/f", files: [:], duration: 60, waveforms: waveforms, beats: beats)
         #expect(loud.bpm(at: 30) != nil)
+    }
+}
+
+/// The Live's saved mix gains the click, off, without losing the rest; a mix with the click loses it before
+/// macOS 27.
+struct StemMixRestoreTests {
+    static func saved(_ stems: [Stem]) -> StemMix {
+        var mix = StemMix.allOn(stems)
+        mix.controls[.bass] = StemControl(enabled: false, volume: 0.3)
+        return mix
+    }
+
+    @Test func anOldLiveMixGetsTheClickOff() {
+        let restored = StemMix.restored(Self.saved(Stem.live), for: Stem.liveTracks)
+        #expect(restored?.controls[.click] == StemControl(enabled: false, volume: 1))
+        #expect(restored?.controls[.bass] == StemControl(enabled: false, volume: 0.3))
+        #expect(restored?.controls.count == 5)
+    }
+
+    @Test func aMixWithTheClickStaysAsItIs() {
+        var mix = Self.saved(Stem.liveTracks)
+        mix.controls[.click] = StemControl(enabled: true, volume: 0.6)
+        #expect(StemMix.restored(mix, for: Stem.liveTracks) == mix)
+        // Before macOS 27 the click goes, the stems stay.
+        #expect(StemMix.restored(mix, for: Stem.live) == Self.saved(Stem.live))
+    }
+
+    @Test func otherStemsOrVolumesOutOfRangeAreRefused() {
+        #expect(StemMix.restored(Self.saved(Stem.studio), for: Stem.liveTracks) == nil)
+        #expect(StemMix.restored(Self.saved([.vocals, .drums, .bass]), for: Stem.liveTracks) == nil)
+        var loud = Self.saved(Stem.live)
+        loud.controls[.other]?.volume = 1.5
+        #expect(StemMix.restored(loud, for: Stem.liveTracks) == nil)
     }
 }

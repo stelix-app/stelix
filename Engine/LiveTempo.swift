@@ -5,16 +5,21 @@ import Accelerate
 import Foundation
 import StelixCore
 
-/// The Live tempo and key, while the Live plays and the panel is open. When `LiveAnalysisClock` says so,
-/// the input that arrived since the last time is copied from the ring (never in the IOProc, never on the
-/// ML thread), mixed to mono and kept for `LiveTempoWindow.seconds`. The tempo, every
+/// The Live tempo and key, while the Live plays and the panel is open, and the Live click while it plays.
+/// When `LiveAnalysisClock` says so, the input that arrived since the last time is copied from the ring (never in
+/// the IOProc, never on the ML thread), mixed to mono and kept for `LiveTempoWindow.seconds`. The tempo, every
 /// `LiveTempoWindow.hop` s on all of it, passes through `TempoFollower` and leaves as `.tempo(bpm:)`;
 /// the key, on the last `LiveKeyWindow.seconds`, every 2 s while none shows and every 4 s while one does,
 /// passes through `KeyFollower` and leaves as `.key`; both only when they change. Both are read around
 /// what the user hears (the newest input minus the Live delay), not at the newest input. On silence
 /// there is no analysis and tempo and key are `nil`. Half a second of silence (`LivePauseWatch`, the gap
-/// between two songs) restarts the key, and its window starts after it. With the panel closed nothing is
-/// analyzed; if the music did not pause meanwhile, the key comes back at once on reopening.
+/// between two songs) restarts the key, and its window starts after it. With the panel closed and the click silent
+/// nothing is analyzed; if the music did not pause meanwhile, the key comes back at once on reopening.
+///
+/// While the click plays (`clickOn`), panel open or closed, the tempo window is analyzed every
+/// `LiveClickPlanner.hop` s from `LiveClickPlanner.minimumMusicSeconds` of music, not across a pause, and
+/// `LiveClickPlanner` turns each analysis into the clicks to play, handed to `onClicks`. A pause drops the clicks
+/// after it and starts the count again.
 ///
 /// Everything here runs on the Live `control` queue, except the analysis, which comes back to it.
 final class LiveTempo: @unchecked Sendable {
@@ -26,16 +31,24 @@ final class LiveTempo: @unchecked Sendable {
 
     private let control: DispatchQueue
     private let emit: @Sendable (Event) -> Void
+    /// The clicks to play from now on, in input frames, for `pipeline`: each call replaces the ones before.
+    var onClicks: (LivePipeline, [LiveClickPlanner.Click]) -> Void = { _, _ in }
 
     private var running = false
-    /// The panel is closed with the Live playing: the key stays in `keyFollower` for the reopening.
+    /// The panel is closed and the click silent, with the Live playing: the key stays in `keyFollower` for the
+    /// reopening.
     private var suspended = false
+    /// The panel was open at the last tick while running: what the app shows is ours to keep up to date.
+    private var panelShown = false
     /// Every tick while the Live plays, panel open or not.
     private var pauseWatch = LivePauseWatch()
     /// `pauseWatch.pauses` when the panel closed.
     private var pausesAtSuspend = 0
     private var clock = LiveAnalysisClock()
+    /// When the number was last analyzed: every `LiveTempoWindow.hop`, also while the click analyzes more often.
+    private var lastNumber = -Double.infinity
     private var pipelineID: ObjectIdentifier?
+    private weak var pipeline: LivePipeline?
     private var rate = 0.0
     /// Mono input, the last `LiveTempoWindow.seconds` at `rate`.
     private var history: [Float] = []
@@ -46,11 +59,16 @@ final class LiveTempo: @unchecked Sendable {
     private var generation = 0
     /// Discards a key analysis that finishes after a pause restarted the key.
     private var keyGeneration = 0
+    /// Discards a click analysis that finishes after a pause restarted the count.
+    private var clickGeneration = 0
     private var follower = TempoFollower()
     private var keyFollower = KeyFollower()
     /// What the app was told last; `.none` before anything was said.
     private var sent: Double??
     private var sentKey: MusicalKey??
+    private var sentClickTempo: Double??
+    private var clickMeter = ClickMeter()
+    private var planner: LiveClickPlanner?
 
     init(control: DispatchQueue, emit: @escaping @Sendable (Event) -> Void) {
         self.control = control
@@ -58,7 +76,8 @@ final class LiveTempo: @unchecked Sendable {
     }
 
     /// From the Live tick (20 Hz). `peak`: of the input since the last tick (0 if the output is not running).
-    func tick(pipeline: LivePipeline?, playing: Bool, panelOpen: Bool, peak: Float, now: Double) {
+    /// `clickOn`: the click plays (its gain in the mix is above 0).
+    func tick(pipeline: LivePipeline?, playing: Bool, panelOpen: Bool, clickOn: Bool, peak: Float, now: Double) {
         guard let pipeline, playing else {
             if running || suspended { stop(tellApp: true) }
             return
@@ -66,7 +85,7 @@ final class LiveTempo: @unchecked Sendable {
         let id = ObjectIdentifier(pipeline)
         if (running || suspended) && id != pipelineID { stop(tellApp: false) }
         let pauseBegan = pauseWatch.observe(peak: peak, seconds: Self.tickSeconds)
-        guard panelOpen else {
+        guard panelOpen || clickOn else {
             if running { suspend() }
             return
         }
@@ -77,61 +96,116 @@ final class LiveTempo: @unchecked Sendable {
             pauseWatch = watch
             running = true
             pipelineID = id
+            self.pipeline = pipeline
             rate = pipeline.timing.deviceRate
             copiedUpTo = max(0, pipeline.ring.writtenFrames - Int64(Self.initialSeconds * rate))
+            planner = LiveClickPlanner(rate: rate, meter: clickMeter)
             if var resumed {
                 resumed.resume()
                 keyFollower = resumed
-                if resumed.key != nil { sendKey(resumed.key) }
             }
         }
+        if panelOpen != panelShown {
+            // The app clears what it showed when the panel closes; on opening it gets the key again, if no pause
+            // came in between, and the next number.
+            panelShown = panelOpen
+            sent = .none
+            sentKey = .none
+            sentClickTempo = .none
+            follower.reset()
+            if panelOpen, let key = keyFollower.key { sendKey(key) }
+        }
         if pauseBegan {
-            // Another song, most likely: the key starts over (an analysis under way is still on the old one).
+            // Another song, most likely: the key and the click start over (an analysis under way is still on the
+            // old one). The pause began half a second of input ago.
             keyFollower.reset()
             sendKey(nil)
             keyGeneration += 1
+            clickGeneration += 1
+            let pauseStart = pipeline.ring.writtenFrames - Int64((LivePauseWatch.seconds * rate).rounded())
+            if let clicks = planner?.reset(pauseAt: pauseStart) { onClicks(pipeline, clicks) }
         }
         guard !analyzing else { return }
-        let due = clock.due(at: now, keyShown: keyFollower.key != nil)
+        let due = clock.due(at: now, keyShown: keyFollower.key != nil, clickOn: clickOn, panelOpen: panelOpen)
         guard due.tempo || due.key else { return }
         guard copyNewInput(from: pipeline.ring) else { return }
 
-        guard let music = LiveTempoWindow.musicSeconds(peaks: blockPeaks()) else {
+        let minimum = clickOn ? LiveClickPlanner.minimumMusicSeconds : LiveTempoWindow.minimumMusic
+        guard let music = LiveTempoWindow.musicSeconds(peaks: blockPeaks(), minimum: minimum) else {
             follower.reset()
             keyFollower.reset()
             send(nil)
             sendKey(nil)
+            if due.tempo, clickOn { plan(nil) }
             return
         }
+        // The click's window does not reach back across a pause: the song before it would set the grid.
+        let tempoMusic = clickOn ? min(music, pauseWatch.musicSincePause ?? .infinity) : music
+        let clickDue = due.tempo && clickOn && tempoMusic >= LiveClickPlanner.minimumMusicSeconds
+        let numberTime = due.tempo && panelOpen && now - lastNumber >= LiveTempoWindow.hop - 0.01
+        let numberDue = numberTime && tempoMusic >= LiveTempoWindow.minimumMusic
+        if numberTime { lastNumber = now }
+        if numberTime, !numberDue {
+            follower.reset()
+            send(nil)
+        }
+        if due.tempo, clickOn, !clickDue { plan(nil) }
+        let keyMusic = due.key ? LiveKeyWindow.music(available: music, sincePause: pauseWatch.musicSincePause) : nil
+        guard clickDue || numberDue || keyMusic != nil else { return }
+
         analyzing = true
         let delay = pipeline.timing.delaySeconds
         // Read where the user listens, not at the newest input: what is heard is `delay` behind it.
-        let tempoSamples = due.tempo ? Array(history.suffix(Int(music * rate))) : []
-        let listening = LiveTempoWindow.listeningTime(musicSeconds: music, delaySeconds: delay)
-        let keyMusic = due.key ? LiveKeyWindow.music(available: music, sincePause: pauseWatch.musicSincePause) : nil
+        let tempoSamples = clickDue || numberDue ? Array(history.suffix(Int(tempoMusic * rate))) : []
+        let windowStart = copiedUpTo - Int64(tempoSamples.count)
+        let listening = LiveTempoWindow.listeningTime(musicSeconds: tempoMusic, delaySeconds: delay)
         let keySamples = keyMusic.map { Array(history.suffix(Int($0 * rate))) } ?? []
         let keyListening = LiveTempoWindow.listeningTime(musicSeconds: keyMusic ?? 0, delaySeconds: delay)
         let rate = rate
         let generation = generation
         let keyGeneration = keyGeneration
+        let clickGeneration = clickGeneration
         analysis = Task.detached(priority: .utility) { [self] in
-            let beats = due.tempo ? await TempoAnalysis.analyze(mono: tempoSamples, rate: rate, key: false).beats : nil
-            let keys = keyMusic != nil ? await TempoAnalysis.keys(mono: keySamples, rate: rate) : nil
+            let found = tempoSamples.isEmpty ? nil : await TempoAnalysis.analyze(mono: tempoSamples, rate: rate, key: false)
+            // The clicks as soon as the beats are there, not after the key: every moment is planned from further back.
+            control.async { [self] in
+                guard generation == self.generation else { return }
+                if keyMusic == nil { analyzing = false }
+                if clickDue, clickGeneration == self.clickGeneration {
+                    plan(LiveClickPlanner.Analysis(apple: found?.beats, bars: found?.bars, start: windowStart,
+                                                   frames: tempoSamples.count, rate: rate))
+                }
+                if numberDue, panelShown {
+                    send(follower.observe(found?.beats.flatMap { TempoMap(beats: $0).bpm(at: listening) }))
+                }
+            }
+            guard keyMusic != nil else { return }
+            let keys = await TempoAnalysis.keys(mono: keySamples, rate: rate)
             control.async { [self] in
                 guard generation == self.generation else { return }
                 analyzing = false
-                if due.tempo { send(follower.observe(beats.flatMap { TempoMap(beats: $0).bpm(at: listening) })) }
-                if keyMusic != nil, keyGeneration == self.keyGeneration {
+                if keyGeneration == self.keyGeneration, panelShown {
                     sendKey(keyFollower.observe(keys.flatMap { KeyMap(spans: $0).key(at: keyListening) }))
                 }
             }
         }
     }
 
+    /// The Live click's meter, typed tempo and accent: the clicks already planned follow it at once.
+    func setClickMeter(_ meter: ClickMeter) {
+        clickMeter = meter
+        guard var planner, let pipeline else { return }
+        let clicks = planner.setMeter(meter, now: Self.heardFrame(pipeline))
+        self.planner = planner
+        onClicks(pipeline, clicks)
+        sendClickTempo(planner.bpm)
+    }
+
     /// Live stopped or rebuilt: everything starts over. `tellApp` sends `nil` if a number was on screen.
     func stop(tellApp: Bool) {
         if tellApp, case .some(.some) = sent { emit(.tempo(bpm: nil)) }
         if tellApp, case .some(.some) = sentKey { emit(.key(nil)) }
+        if tellApp, case .some(.some) = sentClickTempo { emit(.clickTempo(bpm: nil)) }
         halt()
         pipelineID = nil
         suspended = false
@@ -140,8 +214,8 @@ final class LiveTempo: @unchecked Sendable {
         keyFollower.reset()
     }
 
-    /// The panel closed with the Live playing: no analysis, the app clears what it showed; the key stays
-    /// in `keyFollower` and the pipeline in `pipelineID`, to come back if the music does not pause.
+    /// The panel closed with the Live playing and the click silent: no analysis, the app clears what it showed;
+    /// the key stays in `keyFollower` and the pipeline in `pipelineID`, to come back if the music does not pause.
     private func suspend() {
         halt()
         suspended = true
@@ -154,23 +228,54 @@ final class LiveTempo: @unchecked Sendable {
         analysis?.cancel()
         analysis = nil
         running = false
+        panelShown = false
         history = []
         copiedUpTo = 0
         analyzing = false
         clock = LiveAnalysisClock()
+        lastNumber = -.infinity
         sent = .none
         sentKey = .none
+        sentClickTempo = .none
+        if planner != nil, let pipeline { onClicks(pipeline, []) }
+        planner = nil
+        pipeline = nil
     }
 
     // MARK: - Support
 
+    /// The planner's clicks from the analysis (`nil`: none), at what the user hears now.
+    private func plan(_ found: LiveClickPlanner.Analysis?) {
+        guard var planner, let pipeline else { return }
+        let clicks = planner.plan(found, now: Self.heardFrame(pipeline))
+        self.planner = planner
+        onClicks(pipeline, clicks)
+        sendClickTempo(planner.bpm)
+    }
+
+    /// To a tenth of a BPM, as the field shows it.
+    private func sendClickTempo(_ bpm: Double?) {
+        guard panelShown else { return }
+        let shown = bpm.map { ($0 * 10).rounded() / 10 }
+        if case .some(let previous) = sentClickTempo, previous == shown { return }
+        sentClickTempo = .some(shown)
+        emit(.clickTempo(bpm: shown))
+    }
+
+    /// The input frame the user hears now: the newest minus the Live delay.
+    private static func heardFrame(_ pipeline: LivePipeline) -> Int64 {
+        pipeline.ring.writtenFrames - Int64(pipeline.timing.delayFrames)
+    }
+
     private func send(_ bpm: Double?) {
+        guard panelShown else { return }
         if case .some(let previous) = sent, previous == bpm { return }
         sent = .some(bpm)
         emit(.tempo(bpm: bpm))
     }
 
     private func sendKey(_ key: MusicalKey?) {
+        guard panelShown else { return }
         if case .some(let previous) = sentKey, previous == key { return }
         sentKey = .some(key)
         emit(.key(key))

@@ -140,8 +140,8 @@ public enum LiveTempoWindow {
         min(musicSeconds, max(0, musicSeconds - delaySeconds + hop / 2))
     }
 
-    /// Seconds of music at the end of `peaks` (oldest first), or `nil`: silent now, or not enough music.
-    public static func musicSeconds(peaks: [Float]) -> Double? {
+    /// Seconds of music at the end of `peaks` (oldest first), or `nil`: silent now, or less music than `minimum`.
+    public static func musicSeconds(peaks: [Float], minimum: Double = minimumMusic) -> Double? {
         let pauseBlocks = Int((pause / blockSeconds).rounded())
         var silentRun = 0
         var start = 0
@@ -159,7 +159,7 @@ public enum LiveTempoWindow {
             }
         }
         let music = Double(peaks.count - start) * blockSeconds
-        guard peaks[start...].contains(where: { $0 >= threshold }), music >= minimumMusic else { return nil }
+        guard peaks[start...].contains(where: { $0 >= threshold }), music >= minimum else { return nil }
         return music
     }
 }

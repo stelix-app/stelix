@@ -278,6 +278,10 @@ struct StudioView: View {
                     .cascadeIn(index: index)
                 }
             }
+            // As in the Live: seen each time the click is turned on, gone with it.
+            if studio.mix.controls[.click]?.enabled == true {
+                ClickNote(text: Copy.studioClickNote)
+            }
         }
     }
 

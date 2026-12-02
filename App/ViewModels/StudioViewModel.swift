@@ -631,8 +631,12 @@ import UniformTypeIdentifiers
         }
         levels = [:]
         changingModel = false
-        // The click comes in off with the first clip that has one, and goes with a clip that has none.
-        if let result = session.result { mix = mix.fitting(result.tracks) }
+        // The click comes in off with every new clip that has one (a separation starts quiet), stays as it was when the
+        // model changes on the same clip or the panel reopens, and goes with a clip that has none.
+        if let result = session.result {
+            let fitted = mix.fitting(result.tracks)
+            mix = result.folder == before?.folder ? fitted : fitted.withClickOff()
+        }
         // New stems: the switches from before a solo belong to the old ones.
         soloMemory.forget()
         // The picker and the preference follow the level the stems were made with.

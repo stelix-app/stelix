@@ -55,4 +55,13 @@ struct LiveTempoWindowTests {
         #expect(LiveTempoWindow.listeningTime(musicSeconds: 20, delaySeconds: 1) == 20)
         #expect(LiveTempoWindow.listeningTime(musicSeconds: 6, delaySeconds: 5) == 6 - 5 + LiveTempoWindow.hop / 2)
     }
+
+    /// The click starts with 4 s of music, the number with 6.
+    @Test func theClickNeedsLessMusic() {
+        #expect(LiveClickPlanner.minimumMusicSeconds == 4)
+        let peaks = Self.blocks(5, Self.loud)
+        #expect(LiveTempoWindow.musicSeconds(peaks: peaks) == nil)
+        #expect(LiveTempoWindow.musicSeconds(peaks: peaks, minimum: LiveClickPlanner.minimumMusicSeconds) == 5)
+        #expect(LiveTempoWindow.musicSeconds(peaks: Self.blocks(3.5, Self.loud), minimum: 4) == nil)
+    }
 }

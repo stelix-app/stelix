@@ -49,7 +49,7 @@ public enum ClickTrack {
     /// The clicks for `meter` over `duration` seconds. Auto is `hits(beats:bars:sampleRate:)`. Otherwise a
     /// click on every unit of the meter (Apple's found meter if none is typed), the first of every bar accented,
     /// counting from Apple's first bar (or first beat, or 0):
-    /// - with Apple's beats, each cut in `fit(appleBar:).unitsPerBeat` equal parts (so they follow a track that speeds up), or
+    /// - with Apple's beats, each cut in `Meter.fit`'s `unitsPerBeat` equal parts (so they follow a track that speeds up), or
     ///   one kept out of `1 ÷ unitsPerBeat`;
     /// - with a Manual tempo, a fixed grid at that many of the meter's beats per minute (`Meter.beatUnits`), over
     ///   the whole track.
@@ -67,7 +67,7 @@ public enum ClickTrack {
         let beats = beats.filter { $0.isFinite && $0 >= 0 }.sorted()
         let typed = meter.meter ?? Meter.detected(beats: beats, bars: bars)
         let downbeat = bars?.filter(\.isFinite).min() ?? beats.first ?? 0
-        let fit = typed.fit(appleBar: Meter.beatsPerBar(beats: beats, bars: bars))
+        let fit = typed.fit(appleBar: Meter.beatsPerBar(beats: beats, bars: bars), appleBPM: medianBPM(beats))
         let perBeat = fit.unitsPerBeat
         var units: [Double] = []
         if let bpm = meter.bpm {
@@ -111,8 +111,15 @@ public enum ClickTrack {
     public static func autoBPM(beats: [Double], bars: [Double]?, meter: Meter?) -> Double? {
         guard let apple = medianBPM(beats) else { return nil }
         let typed = meter ?? Meter.detected(beats: beats, bars: bars)
-        let fit = typed.fit(appleBar: Meter.beatsPerBar(beats: beats, bars: bars))
+        let fit = typed.fit(appleBar: Meter.beatsPerBar(beats: beats, bars: bars), appleBPM: apple)
         return apple * fit.unitsPerBeat / Double(typed.beatUnits)
+    }
+
+    /// The Live's version, from Apple's tempo alone (the Live has no beats in the app): the same count, Apple's beat
+    /// a quarter; without a typed meter, Apple's tempo as it is.
+    public static func autoBPM(apple: Double, meter: Meter?) -> Double {
+        guard let meter else { return apple }
+        return apple * meter.fit(appleBar: nil).unitsPerBeat / Double(meter.beatUnits)
     }
 
     /// The track's tempo by Apple's beats, in BPM: from the median gap between two beats; `nil` with fewer than two.

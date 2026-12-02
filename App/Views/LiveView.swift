@@ -5,7 +5,7 @@ import AppKit
 import StelixCore
 import SwiftUI
 
-/// The Live section: model, delay, preset, four stems and statistics.
+/// The Live section: model, delay, preset, four stems (and the click, from macOS 27) and statistics.
 /// No boxes: groups are separated with space.
 struct LiveView: View {
     let live: LiveViewModel
@@ -17,6 +17,7 @@ struct LiveView: View {
     @AppStorage(SoloHint.seenKey) private var soloHintSeen = false
 
     private var phase: LivePhase { live.phase ?? .warming }
+    private static let commonTime = Meter(beats: 4, unit: 4)!
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.spaceM) {
@@ -33,7 +34,8 @@ struct LiveView: View {
             PresetBar(selected: live.mix.matchingPreset) { live.apply($0) }
 
             VStack(alignment: .leading, spacing: Tokens.spaceS) {
-                ForEach(Stem.live, id: \.self) { stem in
+                // The click, where it exists, last: the mix has it only then.
+                ForEach(LiveViewModel.tracks, id: \.self) { stem in
                     if let control = live.mix.controls[stem] {
                         StemRow(
                             stem: stem,
@@ -47,6 +49,10 @@ struct LiveView: View {
                             onVolume: { live.setVolume(stem, $0) })
                     }
                 }
+                // Seen each time the click is turned on, with the Controls open or closed; gone with it.
+                if live.mix.controls[.click]?.enabled == true {
+                    ClickNote(text: Copy.liveClickNote)
+                }
                 // Directly under the last stem, the Studio's box: tempo and key where the analysis
                 // exists, the transpose everywhere, as wide as the Studio's.
                 ControlsSection(bpm: phase == .running ? live.tempo : nil,
@@ -59,9 +65,21 @@ struct LiveView: View {
                                        canRaise: live.transpose.canRaise, canLower: live.transpose.canLower,
                                        onRaise: { live.raiseTranspose() }, onLower: { live.lowerTranspose() },
                                        onSet: { live.setTranspose($0) })
-                        Color.clear
-                            .frame(height: 0)
-                            .frame(maxWidth: .infinity)
+                        // The Live plays what the Mac sends: no speed, only where to go for it.
+                        NoteControl(label: Copy.speed, text: Copy.liveSpeedNote)
+                    }
+                    if MusicAnalysis.available {
+                        // The Live has no meter of its own to show: "Auto", and the fields start from 4/4.
+                        ClickControls(meter: live.clickMeter.meter ?? Self.commonTime, detected: nil,
+                                      fromSong: live.clickMeter.meter == nil,
+                                      accent: live.clickMeter.accent,
+                                      bpm: live.shownClickBPM, auto: live.clickMeter.bpm == nil,
+                                      onMeter: { live.setMeter($0) },
+                                      onMeterFromSong: { live.resetMeter() },
+                                      onAccent: { live.setAccent($0) },
+                                      onAuto: { live.setClickAuto() },
+                                      onStep: { live.stepClickBPM(up: $0) },
+                                      onBPM: { live.setClickBPM($0) })
                     }
                 }
                 AnalysisNotice()

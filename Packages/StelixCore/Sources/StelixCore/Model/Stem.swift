@@ -11,6 +11,8 @@ public enum Stem: String, Codable, Sendable, CaseIterable, CodingKeyRepresentabl
 
     /// The 4 Live stems (htdemucs), in UI order.
     public static let live: [Stem] = [.vocals, .drums, .bass, .other]
+    /// The Live's tracks in UI order where the click exists (macOS 27): the 4 stems, then the click, last.
+    public static let liveTracks: [Stem] = live + [.click]
     /// The 6 Studio stems (htdemucs_6s and sidecar), in UI order.
     public static let studio: [Stem] = [.vocals, .piano, .guitar, .bass, .drums, .other]
     /// The Studio's tracks in UI order: the 6 stems, then the click, last. The click is there only when the

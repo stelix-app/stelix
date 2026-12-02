@@ -177,13 +177,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "BPM and key detection requires macOS 27 or later."
+            "value": "BPM, key and click require macOS 27 or later."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il rilevamento di BPM e tonalità richiede macOS 27 o versioni successive."
+            "value": "BPM, tonalità e click richiedono macOS 27 o versioni successive."
           }
         }
       }
@@ -1480,6 +1480,23 @@
         }
       }
     },
+    "live.clickNote": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Best for songs with a steady tempo. **More accurate in Studio.**\nOpen the Controls section to change meter and tempo."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ideale per i brani a tempo costante. **Più preciso in Studio.**\nApri la sezione Controlli per modificare metro e tempo."
+          }
+        }
+      }
+    },
     "live.delay": {
       "extractionState": "manual",
       "localizations": {
@@ -1565,6 +1582,23 @@
         }
       }
     },
+    "live.speedNote": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To slow down, record a clip in Studio"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per rallentare, registra una clip in Studio"
+          }
+        }
+      }
+    },
     "live.waitingForAudio": {
       "extractionState": "manual",
       "localizations": {
@@ -1605,13 +1639,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Accent on the first beat"
+            "value": "Accent"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Accento sul primo battito"
+            "value": "Accento"
           }
         }
       }
@@ -3601,6 +3635,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Scegli file…"
+          }
+        }
+      }
+    },
+    "studio.clickNote": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the Controls section to change meter and tempo."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apri la sezione Controlli per modificare metro e tempo."
           }
         }
       }

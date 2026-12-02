@@ -13,6 +13,7 @@ import StelixCore
     static let mixSendsPerSecond = 30.0
     static let levelKey = "live.level"
     static let mixKey = "live.mix"
+    static let clickMeterKey = "live.clickMeter"
     static let audioPrivacyURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture")!
 
     /// The delay measurement with cross-correlation (⌥ on "Behind by", a debug feature).
@@ -45,6 +46,9 @@ import StelixCore
         return false
     }
 
+    /// The Live's tracks: the 4 stems, and the click where the beats exist (macOS 27).
+    static var tracks: [Stem] { MusicAnalysis.available ? Stem.liveTracks : Stem.live }
+
     var mix: StemMix {
         didSet {
             guard mix != oldValue else { return }
@@ -63,10 +67,20 @@ import StelixCore
     private(set) var measurement: Measurement?
     /// The tempo of what plays, from the engine (macOS 27, panel open); `nil` on silence.
     private(set) var tempo: Double?
+    /// The tempo the click follows, in the meter's beat, from the engine (panel open, click on); `nil` without.
+    private(set) var clickTempo: Double?
     /// The key of what plays, from the engine (macOS 27, panel open); `nil` on silence.
     private(set) var key: MusicalKey?
     /// Back to 0 with every new engine: leaving the Live and coming back starts at 0.
     private(set) var transpose: Transpose = .off
+    /// The Live click's meter, tempo and accent, kept across launches; the accent on at first, as in the Studio.
+    private(set) var clickMeter: ClickMeter {
+        didSet {
+            guard clickMeter != oldValue else { return }
+            if let data = try? JSONEncoder().encode(clickMeter) { defaults.set(data, forKey: Self.clickMeterKey) }
+            controller?.send(.setClickMeter(clickMeter))
+        }
+    }
 
     @ObservationIgnored weak var controller: ModeController?
     @ObservationIgnored private let defaults: UserDefaults
@@ -81,7 +95,9 @@ import StelixCore
         self.defaults = defaults
         capturePermission = CapturePermissionMemory(defaults: defaults)
         level = LiveLevel.initial(stored: defaults.string(forKey: Self.levelKey))
-        mix = Self.storedMix(defaults) ?? .allOn(Stem.live)
+        mix = Self.storedMix(defaults) ?? StemMix.allOn(Stem.live).fitting(Self.tracks)
+        clickMeter = defaults.data(forKey: Self.clickMeterKey).flatMap { try? JSONDecoder().decode(ClickMeter.self, from: $0) }
+            ?? ClickMeter()
     }
 
     // MARK: - View commands
@@ -115,6 +131,44 @@ import StelixCore
         controller?.send(.setTranspose(semitones: value.semitones))
     }
 
+    // MARK: - The click
+
+    /// A meter from the menu or the two fields.
+    func setMeter(_ meter: Meter) {
+        clickMeter = ClickMeter(meter: meter, bpm: clickMeter.bpm, accent: clickMeter.accent)
+    }
+
+    /// Back to the meter Apple finds.
+    func resetMeter() {
+        clickMeter = ClickMeter(meter: nil, bpm: clickMeter.bpm, accent: clickMeter.accent)
+    }
+
+    /// The tempo the click field shows, in the meter's beat: the typed one, or in Auto the one the click follows (so
+    /// typing starts from the same clicks), else Apple's counted in that beat; `nil` without any.
+    var shownClickBPM: Double? {
+        clickMeter.bpm ?? clickTempo ?? tempo.map { ClickTrack.autoBPM(apple: $0, meter: clickMeter.meter) }
+    }
+
+    /// The tempo's − and +: the next whole BPM; from Auto, a fixed tempo starting there.
+    func stepClickBPM(up: Bool) {
+        setClickBPM(ClickMeter.step(heard: shownClickBPM ?? 120, up: up))
+    }
+
+    /// A typed tempo.
+    func setClickBPM(_ bpm: Double) {
+        clickMeter = ClickMeter(meter: clickMeter.meter, bpm: bpm, accent: clickMeter.accent)
+    }
+
+    /// Back to Apple's beats.
+    func setClickAuto() {
+        clickMeter = ClickMeter(meter: clickMeter.meter, bpm: nil, accent: clickMeter.accent)
+    }
+
+    /// The accent on the first click of the bar, on or off.
+    func setAccent(_ on: Bool) {
+        clickMeter = ClickMeter(meter: clickMeter.meter, bpm: clickMeter.bpm, accent: on)
+    }
+
     func selectLevel(_ level: LiveLevel) {
         self.level = level
     }
@@ -142,19 +196,23 @@ import StelixCore
     /// What a new Live engine receives first, read at the moment of starting: a click on the transpose while
     /// the engine started was not sent (`ModeController.send` drops it), so it goes with the start.
     var startCommands: [Command] {
-        [.startLive(level: level, mix: mix)] + (transpose.isOff ? [] : [.setTranspose(semitones: transpose.semitones)])
+        [.startLive(level: level, mix: mix), .setClickMeter(clickMeter)]
+            + (transpose.isOff ? [] : [.setTranspose(semitones: transpose.semitones)])
     }
 
-    /// A new engine is about to be born: nothing the old one said is valid anymore. Live starts with the Controls box
-    /// closed: opened by hand, it stays as it was left until Live ends, by choice or for silence.
+    /// A new engine is about to be born: nothing the old one said is valid anymore. Live starts with the click off and
+    /// the Controls box closed: opened by hand, it stays as it was left until Live ends, by choice or for silence.
     func resetForNewEngine() {
         defaults.set(false, forKey: ControlsState.liveKey)
+        mix = mix.withClickOff()
+        soloMemory.forget()
         phase = nil
         stats = nil
         levels = [:]
         permissionSuspected = false
         measurement = nil
         tempo = nil
+        clickTempo = nil
         key = nil
         transpose = .off
     }
@@ -162,10 +220,11 @@ import StelixCore
     /// Telemetry on only while the panel is open.
     func setPanelOpen(_ open: Bool) {
         panelOpen = open
-        // With the panel closed the engine stops analyzing: an old number must not show on reopening. If the
-        // music did not pause meanwhile, the engine sends the key again at once.
+        // With the panel closed the engine sends no tempo or key (it analyzes only for the click): an old number must
+        // not show on reopening. If the music did not pause meanwhile, the engine sends the key again at once.
         if !open {
             tempo = nil
+            clickTempo = nil
             key = nil
         }
         controller?.send(.setTelemetry(open))
@@ -190,6 +249,8 @@ import StelixCore
             measurement = .done(seconds: seconds)
         case .tempo(let bpm):
             tempo = bpm
+        case .clickTempo(let bpm):
+            clickTempo = bpm
         case .key(let value):
             key = value
         case .failure(let failure):
@@ -218,13 +279,11 @@ import StelixCore
         }
     }
 
-    /// A saved mix is valid only if it has exactly the 4 Live stems and volumes between 0 and 1.
+    /// A saved mix is valid only with the 4 Live stems (the click is added off, or dropped before macOS 27) and
+    /// volumes between 0 and 1 (`StemMix.restored`).
     private static func storedMix(_ defaults: UserDefaults) -> StemMix? {
         guard let data = defaults.data(forKey: mixKey),
-              let mix = try? JSONDecoder().decode(StemMix.self, from: data),
-              Set(mix.controls.keys) == Set(Stem.live),
-              mix.controls.values.allSatisfy({ (0...1).contains($0.volume) })
-        else { return nil }
-        return mix
+              let mix = try? JSONDecoder().decode(StemMix.self, from: data) else { return nil }
+        return StemMix.restored(mix, for: tracks)
     }
 }

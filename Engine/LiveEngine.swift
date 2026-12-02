@@ -62,7 +62,12 @@ final class LiveEngine: @unchecked Sendable {
     /// The loaded model's pass on this Mac: from the warm-up, then the slowest p95 seen if Live fell behind.
     private var passSeconds: Double?
     /// The tempo of what plays, with the panel open; `nil` before macOS 27.
-    private lazy var tempo: LiveTempo? = TempoAnalysis.isAvailable ? LiveTempo(control: control, emit: emit) : nil
+    private lazy var tempo: LiveTempo? = {
+        guard TempoAnalysis.isAvailable else { return nil }
+        let tempo = LiveTempo(control: control, emit: emit)
+        tempo.onClicks = { pipeline, clicks in pipeline.clickTrack.publish(clicks) }
+        return tempo
+    }()
     /// Times Live fell behind and was rebuilt with a longer delay, since the start or the level change.
     private var restretches = 0
     static let maxRestretches = 3
@@ -165,6 +170,11 @@ final class LiveEngine: @unchecked Sendable {
                 }
             }
         }
+    }
+
+    /// The click's meter, typed tempo and accent; kept for the next start too.
+    func setClickMeter(_ meter: ClickMeter) {
+        control.async { [self] in tempo?.setClickMeter(meter) }
     }
 
     func setTelemetry(_ on: Bool) {
@@ -655,7 +665,7 @@ final class LiveEngine: @unchecked Sendable {
         }
 
         tempo?.tick(pipeline: pipeline, playing: pipeline.isRunning, panelOpen: telemetry,
-                    peak: (outputIO ?? false) ? peak : 0, now: Self.now())
+                    clickOn: mix.effectiveGain(.click) > 0, peak: (outputIO ?? false) ? peak : 0, now: Self.now())
 
         if pipeline.isRunning, let levels = pipeline.worker.levels(after: lastLevels) {
             lastLevels = levels.sequence
@@ -685,6 +695,8 @@ final class LivePipeline: @unchecked Sendable {
     let ring: SPSCRingBuffer
     let timeline: StemTimeline
     let mixer: StemMixer
+    /// The click, one more track of `mixer` after the model's stems.
+    let clickTrack: LiveClickTrack
     let worker: SeparationWorker
     let model: SeparationModel
     /// Where the drums are in the model's stems: they never go through the time pitch.
@@ -704,8 +716,9 @@ final class LivePipeline: @unchecked Sendable {
         self.model = model
         ring = SPSCRingBuffer(channels: tap.format.inputChannels, capacityFrames: Int(rate * 12))
         timeline = StemTimeline(stems: model.stems.count, channels: 2, capacityFrames: Int(rate * 10))
-        mixer = StemMixer(stems: model.stems, sampleRate: rate)
-        state = RenderState(stems: model.stems.count, maxFrames: 4096, captureFrames: Int(rate * Self.captureSeconds))
+        mixer = StemMixer(stems: model.stems + [.click], sampleRate: rate)
+        clickTrack = LiveClickTrack(sampleRate: rate)
+        state = RenderState(stems: model.stems.count + 1, maxFrames: 4096, captureFrames: Int(rate * Self.captureSeconds))
         worker = SeparationWorker(ring: ring, timeline: timeline, timing: timing, model: model)
         drumsIndex = model.stems.firstIndex(of: .drums)
     }
@@ -800,11 +813,12 @@ final class LivePipeline: @unchecked Sendable {
 
     /// The IOProc block. No locks, allocations, logs.
     func makeRender() -> SystemTap.Render {
-        let ring = ring, timeline = timeline, mixer = mixer, state = state
+        let ring = ring, timeline = timeline, mixer = mixer, state = state, clickTrack = clickTrack
+        // The click's slot in `state.stems`, after the model's stems the timeline fills.
+        let clickSlot = model.stems.count
         let inChannels = tap.format.inputChannels
         let outChannels = tap.format.outputChannels
         let delay = Int64(timing.delayFrames)
-        let drumsIndex = drumsIndex ?? 0
         return { input, output, frames in
             let start = ring.writtenFrames
             ring.write(input, frames: frames)
@@ -824,8 +838,8 @@ final class LivePipeline: @unchecked Sendable {
             // Marked before the chain is read: `removeTranspose` waits for it (see there).
             state.inUse.store(true, ordering: .sequentiallyConsistent)
             if let transposed = state.chain.load(ordering: .sequentiallyConsistent) {
-                // Transposed: the drums and the rest apart, the rest through the time pitch, the drums through a
-                // delay of the same latency, then the master. No retain here: the pipeline keeps the chain.
+                // Transposed: the drums (with the click) and the rest apart, the rest through the time pitch, the
+                // drums through a delay of the same latency, then the master. No retain here: the pipeline keeps the chain.
                 Unmanaged<TransposeChain>.fromOpaque(transposed)._withUnsafeGuaranteedRef { chain in
                     chain.setSemitones(state.semitones.load(ordering: .relaxed))
                     var done = 0
@@ -835,7 +849,8 @@ final class LivePipeline: @unchecked Sendable {
                         if counting { mixer.guardAgainstGap(framesAhead: timeline.availableUpTo - playFrame, frames: n) }
                         let got = timeline.read(at: playFrame, frames: n, into: state.stems)
                         if counting && got < n { state.underruns.add(1, ordering: .relaxed) }
-                        mixer.renderSplit(stemFrames: state.stems, frames: n, channels: 2, splitStem: drumsIndex,
+                        clickTrack.render(from: playFrame, frames: n, into: state.stems + clickSlot * n * 2)
+                        mixer.renderSplit(stemFrames: state.stems, frames: n, channels: 2,
                                           split: state.drums, rest: state.rest)
                         chain.process(drums: state.drums, rest: state.rest, frames: n, into: state.sum)
                         mixer.finish(state.sum, frames: n, out: output + done * outChannels, outChannels: outChannels)
@@ -854,6 +869,7 @@ final class LivePipeline: @unchecked Sendable {
                     if counting { mixer.guardAgainstGap(framesAhead: timeline.availableUpTo - playFrame, frames: n) }
                     let got = timeline.read(at: playFrame, frames: n, into: state.stems)
                     if counting && got < n { state.underruns.add(1, ordering: .relaxed) }
+                    clickTrack.render(from: playFrame, frames: n, into: state.stems + clickSlot * n * 2)
                     mixer.render(stemFrames: state.stems, frames: n, channels: 2,
                                  out: output + done * outChannels, outChannels: outChannels)
                     done += n

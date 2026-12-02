@@ -44,7 +44,7 @@ struct StemMixerSplitTests {
                 }
                 split.withUnsafeMutableBufferPointer { sp in
                     rest.withUnsafeMutableBufferPointer { r in
-                        b.renderSplit(stemFrames: s.baseAddress!, frames: frames, channels: 2, splitStem: Self.drums,
+                        b.renderSplit(stemFrames: s.baseAddress!, frames: frames, channels: 2,
                                       split: sp.baseAddress!, rest: r.baseAddress!)
                     }
                 }
@@ -69,7 +69,7 @@ struct StemMixerSplitTests {
         values.withUnsafeBufferPointer { s in
             split.withUnsafeMutableBufferPointer { sp in
                 rest.withUnsafeMutableBufferPointer { r in
-                    mixer.renderSplit(stemFrames: s.baseAddress!, frames: frames, channels: 2, splitStem: Self.drums,
+                    mixer.renderSplit(stemFrames: s.baseAddress!, frames: frames, channels: 2,
                                       split: sp.baseAddress!, rest: r.baseAddress!)
                 }
             }

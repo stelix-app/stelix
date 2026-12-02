@@ -278,7 +278,6 @@ struct ClickTrackTests {
         #expect(Meter(beats: 3, unit: 8)?.fit(appleBar: nil).unitsPerBeat == 2)
         #expect(Meter(beats: 6, unit: 8)?.fit(appleBar: nil).unitsPerBeat == 2)
         #expect(Meter(beats: 6, unit: 8)?.fit(appleBar: 3).unitsPerBeat == 2)
-        #expect(Meter(beats: 6, unit: 8)?.fit(appleBar: 4).unitsPerBeat == 2)
         #expect(Meter(beats: 6, unit: 4)?.fit(appleBar: 4).unitsPerBeat == 1)
         #expect(Meter(beats: 6, unit: 4)?.fit(appleBar: 2).unitsPerBeat == 1)
         #expect(Meter(beats: 12, unit: 16)?.fit(appleBar: 4).unitsPerBeat == 4)
@@ -290,6 +289,80 @@ struct ClickTrackTests {
         #expect(Meter(beats: 11, unit: 16)?.fit(appleBar: 4).unitsPerBeat == 4)
         #expect(ClickMeter(bpm: 1000).bpm == 400)
         #expect(ClickMeter(meter: Meter(beats: 4, unit: 4)).isAuto == false)
+    }
+
+    /// How many eighths Apple's beat is in 3/8, 6/8 and 12/8: three when its bar is not a multiple of 3 (a dotted
+    /// quarter); on bars of 3 or 6, one when it is fast (an eighth), otherwise two (a quarter).
+    @Test(arguments: [(4, 63.0, 3.0), (4, 95, 3), (4, 120, 3), (2, 70, 3), (3, 74, 2), (3, 94, 2), (3, 110, 2), (6, 74, 2),
+                      (3, 130, 2), (3, 131, 1), (3, 154, 1), (3, 190, 1), (6, 154, 1)])
+    func compoundEighthsInApplesBeat(_ appleBar: Int, _ appleBPM: Double, _ eighths: Double) throws {
+        for beats in [3, 6, 12] {
+            let meter = try #require(Meter(beats: beats, unit: 8))
+            let fit = meter.fit(appleBar: appleBar, appleBPM: appleBPM)
+            #expect(fit.unitsPerBeat == eighths, "\(meter.text)")
+            // A 3/8 bar is a beat and a half where the beat is a quarter.
+            #expect(fit.fits == (beats != 3 || eighths != 2), "\(meter.text)")
+        }
+    }
+
+    /// Every other meter takes Apple's beat as a quarter, whatever its bar and tempo; 3/8, 6/8 and 12/8 too without bars.
+    @Test(arguments: [(9, 8, 2.0), (7, 8, 2), (8, 8, 2), (6, 4, 1), (4, 4, 1), (12, 16, 4)])
+    func theOtherMetersTakeApplesBeatAsAQuarter(_ beats: Int, _ unit: Int, _ perBeat: Double) throws {
+        let meter = try #require(Meter(beats: beats, unit: unit))
+        for bar in [3, 4, 6] {
+            for bpm in [60.0, 190] { #expect(meter.fit(appleBar: bar, appleBPM: bpm).unitsPerBeat == perBeat) }
+        }
+        for beats in [3, 6, 12] { #expect(Meter(beats: beats, unit: 8)?.fit(appleBar: nil, appleBPM: 190).unitsPerBeat == 2) }
+    }
+
+    /// A track Apple counts in dotted quarters, 4 to its bar: three eighths in each of its beats; 12/8 is its bar, 6/8
+    /// half of it.
+    @Test func compoundOnBarsOfFourCutsTheBeatsInThree() {
+        let beats = (0..<17).map { Double($0) * 0.9 }
+        let bars = [0.0, 3.6, 7.2, 10.8, 14.4]
+        for (meter, accents) in [(Self.meter(12, 8), [0, 12, 24, 36, 48]), (Self.meter(6, 8), [0, 6, 12, 18, 24, 30, 36, 42, 48])] {
+            let hits = Self.hits(beats, bars: bars, meter)
+            #expect(hits.count == 49)
+            #expect(Self.seconds(hits).enumerated().allSatisfy { abs($0.element - Double($0.offset) * 0.3) < 0.001 })
+            #expect(Self.accents(hits) == accents)
+        }
+    }
+
+    /// A track Apple counts in eighths, 3 or 6 to its bar: a click on each of its beats.
+    @Test(arguments: [3, 6])
+    func compoundOnFastBarsOfThreeKeepsTheBeats(_ appleBar: Int) {
+        let beats = (0..<25).map { Double($0) * 0.375 }
+        let bars = stride(from: 0, to: 25, by: appleBar).map { beats[$0] }
+        for (meter, accents) in [(Self.meter(6, 8), [0, 6, 12, 18, 24]), (Self.meter(12, 8), [0, 12, 24])] {
+            let hits = Self.hits(beats, bars: bars, meter)
+            #expect(hits.count == beats.count)
+            #expect(zip(Self.seconds(hits), beats).allSatisfy { abs($0 - $1) < 0.001 })
+            #expect(Self.accents(hits) == accents)
+        }
+    }
+
+    /// 3/8 is half a 6/8: the same clicks, the accent every 3, whichever note Apple's beat is.
+    @Test(arguments: [(4, 0.9), (3, 0.375), (3, 0.8)])
+    func threeEightHasTheClicksOfSixEight(_ appleBar: Int, _ period: Double) {
+        let beats = (0..<25).map { Double($0) * period }
+        let bars = stride(from: 0, to: 25, by: appleBar).map { beats[$0] }
+        let three = Self.hits(beats, bars: bars, Self.meter(3, 8))
+        #expect(three.map(\.frame) == Self.hits(beats, bars: bars, Self.meter(6, 8)).map(\.frame))
+        #expect(Self.accents(three) == Array(stride(from: 0, to: three.count, by: 3)))
+    }
+
+    /// The tempo counts the dotted quarter, whichever note Apple's beat is, so Manual starts from the same clicks.
+    @Test(arguments: [(4, 60.0, 60.0), (3, 150, 50), (3, 90, 60)])
+    func compoundTempoIsTheDottedQuarter(_ appleBar: Int, _ appleBPM: Double, _ dotted: Double) {
+        let beats = (0..<60).map { Double($0) * 60 / appleBPM }
+        let bars = stride(from: 0, to: 60, by: appleBar).map { beats[$0] }
+        for meter in [Meter(beats: 6, unit: 8), Meter(beats: 12, unit: 8)] {
+            let bpm = ClickTrack.autoBPM(beats: beats, bars: bars, meter: meter) ?? 0
+            #expect(abs(bpm - dotted) < 0.01)
+            let auto = Self.hits(beats, bars: bars, ClickMeter(meter: meter), duration: beats.last!)
+            let manual = Self.hits(beats, bars: bars, ClickMeter(meter: meter, bpm: bpm), duration: beats.last!)
+            #expect(zip(Self.seconds(auto).prefix(30), Self.seconds(manual).prefix(30)).allSatisfy { abs($0 - $1) < 0.002 })
+        }
     }
 
     /// The meters of the menu, in its order.
@@ -332,3 +405,14 @@ struct ClickTrackTests {
     }
 }
 
+
+/// The Live's Auto tempo in the click field: Apple's tempo counted in the typed meter's beat, as in the Studio.
+struct LiveAutoBPMTests {
+    @Test func countedInTheMetersBeat() {
+        #expect(ClickTrack.autoBPM(apple: 120, meter: nil) == 120)
+        #expect(ClickTrack.autoBPM(apple: 120, meter: Meter(beats: 4, unit: 4)) == 120)
+        #expect(ClickTrack.autoBPM(apple: 74, meter: Meter(beats: 7, unit: 8)) == 148)
+        #expect(abs(ClickTrack.autoBPM(apple: 74, meter: Meter(beats: 6, unit: 8)) - 148.0 / 3) < 1e-9)
+        #expect(ClickTrack.autoBPM(apple: 120, meter: Meter(beats: 2, unit: 2)) == 60)
+    }
+}

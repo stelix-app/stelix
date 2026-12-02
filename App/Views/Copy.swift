@@ -61,7 +61,7 @@ enum Copy {
     static var stemSoloHint: String { String(localized: "stem.soloHint", defaultValue: "Hold a stem to hear it alone") }
     /// Before macOS 27, under the transpose, until closed in this run of the app.
     static var analysisNotice: String {
-        String(localized: "analysis.notice", defaultValue: "BPM and key detection requires macOS 27 or later.")
+        String(localized: "analysis.notice", defaultValue: "BPM, key and click require macOS 27 or later.")
     }
     static var liveBluetooth: String { String(localized: "live.bluetooth", defaultValue: "Bluetooth output: the delay may be higher.") }
 
@@ -137,6 +137,21 @@ enum Copy {
     }
 
     static var speed: String { String(localized: "speed.label", defaultValue: "Speed") }
+    /// In the Live's Speed box: the Live plays what the Mac sends, it cannot slow it down.
+    static var liveSpeedNote: String {
+        String(localized: "live.speedNote", defaultValue: "To slow down, record a clip in Studio")
+    }
+    /// Under the Live's click row while the click is on, the second sentence bold, the third on its own line.
+    static var liveClickNote: AttributedString {
+        AttributedString(localized: "live.clickNote",
+                         defaultValue: "Best for songs with a steady tempo. **More accurate in Studio.**\nOpen the Controls section to change meter and tempo.")
+    }
+
+    /// Under the Studio's click row while the click is on.
+    static var studioClickNote: AttributedString {
+        AttributedString(localized: "studio.clickNote",
+                         defaultValue: "Open the Controls section to change meter and tempo.")
+    }
 
     /// The box under the stems with transpose, speed and the click's settings.
     static var controls: String { String(localized: "controls.title", defaultValue: "Controls") }
@@ -148,15 +163,17 @@ enum Copy {
     static var meter: String { String(localized: "meter.label", defaultValue: "Meter") }
     /// In place of "Meter" after a number the fields refuse.
     static var meterExample: String { String(localized: "meter.example", defaultValue: "For example 7/8") }
-    /// The menu's first item: back to the meter Apple found, "Auto (4/4)", like the tempo's Auto.
-    static func meterFromSong(_ meter: Meter) -> String {
+    /// The menu's first item: back to the meter Apple found, "Auto (4/4)", like the tempo's Auto; "Auto" alone in the
+    /// Live, where it can change from one moment to the next.
+    static func meterFromSong(_ meter: Meter?) -> String {
+        guard let meter else { return clickTempoAuto }
         let text = meter.text
         return String(localized: "meter.fromSong", defaultValue: "Auto (\(text))")
     }
     /// The menu's last item: the two fields, for a meter the menu does not have.
     static var meterOther: String { String(localized: "meter.other", defaultValue: "Other meter…") }
     /// The switch that turns the accent on the first click of the bar on and off.
-    static var meterAccent: String { String(localized: "meter.accent", defaultValue: "Accent on the first beat") }
+    static var meterAccent: String { String(localized: "meter.accent", defaultValue: "Accent") }
     /// For VoiceOver, on the two fields.
     static var meterBeats: String { String(localized: "meter.beats", defaultValue: "Beats per bar") }
     static var meterUnit: String { String(localized: "meter.unit", defaultValue: "Beat unit") }

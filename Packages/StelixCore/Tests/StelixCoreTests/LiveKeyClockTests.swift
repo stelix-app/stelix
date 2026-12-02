@@ -53,6 +53,43 @@ struct LiveKeyClockTests {
     }
 }
 
+/// With the click playing the tempo is analyzed every 2 s, with the panel closed too; the key only with the
+/// panel open.
+struct LiveClickClockTests {
+    static func dues(clickOn: Bool, panelOpen: Bool, seconds: Double = 8) -> (tempo: [Double], key: [Double]) {
+        var clock = LiveAnalysisClock()
+        var tempo: [Double] = [], key: [Double] = []
+        for tick in 0...Int(seconds / 0.05) {
+            let now = Double(tick) * 0.05
+            let due = clock.due(at: now, keyShown: false, clickOn: clickOn, panelOpen: panelOpen)
+            if due.tempo { tempo.append((now * 100).rounded() / 100) }
+            if due.key { key.append((now * 100).rounded() / 100) }
+        }
+        return (tempo, key)
+    }
+
+    @Test func theClickAnalyzesEveryTwoSeconds() {
+        #expect(LiveClickPlanner.hop == 2)
+        #expect(Self.dues(clickOn: true, panelOpen: true).tempo == [0, 2, 4, 6, 8])
+        #expect(Self.dues(clickOn: false, panelOpen: true).tempo == [0, 4, 8])
+    }
+
+    @Test func withThePanelClosedOnlyTheTempo() {
+        let closed = Self.dues(clickOn: true, panelOpen: false)
+        #expect(closed.tempo == [0, 2, 4, 6, 8])
+        #expect(closed.key.isEmpty)
+        #expect(Self.dues(clickOn: true, panelOpen: true).key == [0, 2, 4, 6, 8])
+    }
+
+    /// The click turned on between two analyses: the next comes 2 s after the last, not 4.
+    @Test func turningTheClickOnShortensTheNextWait() {
+        var clock = LiveAnalysisClock()
+        #expect(clock.due(at: 0, keyShown: true).tempo)
+        #expect(!clock.due(at: 1.9, keyShown: true, clickOn: true).tempo)
+        #expect(clock.due(at: 2, keyShown: true, clickOn: true).tempo)
+    }
+}
+
 /// The gap between two songs: half a second below -60 dBFS (Music plays the next song
 /// at once, with only the silence the files have). It restarts the key, and on reopening the panel a
 /// key from before a gap does not come back.

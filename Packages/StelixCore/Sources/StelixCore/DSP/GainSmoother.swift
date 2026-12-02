@@ -58,6 +58,8 @@ public struct StemMixer: @unchecked Sendable {
     /// cost one retain and one release per frame and per stem (seen in the disassembly), atomic,
     /// inside the IOProc. `gains` keeps them alive.
     private let gainRefs: [Unmanaged<GainSmoother>]
+    /// For each stem, whether it goes with the drums in `renderSplit` (`Stem.followsDrums`).
+    private let followsDrums: [Bool]
     private let master: GainSmoother
     private let gap: GainSmoother
     private let gapRampFrames: Int
@@ -67,6 +69,7 @@ public struct StemMixer: @unchecked Sendable {
         self.stems = stems
         gains = stems.map { _ in GainSmoother(sampleRate: sampleRate, rampSeconds: 0.015, initial: 0) }
         gainRefs = gains.map { Unmanaged.passUnretained($0) }
+        followsDrums = stems.map(\.followsDrums)
         master = GainSmoother(sampleRate: sampleRate, rampSeconds: 0.040, initial: 0)
         gap = GainSmoother(sampleRate: sampleRate, rampSeconds: Self.gapRampSeconds, initial: 1)
         gapRampFrames = max(1, Int((sampleRate * Self.gapRampSeconds).rounded()))
@@ -118,24 +121,26 @@ public struct StemMixer: @unchecked Sendable {
         }
     }
 
-    /// Like `render`, without the master, for the transposed Live: the `splitStem` stem (the drums) into
-    /// `split`, the others summed into `rest`, both stereo interleaved, with the stem gains and the gap
-    /// guard. `finish` applies the master on the sum and maps it on the output channels.
-    public func renderSplit(stemFrames: UnsafePointer<Float>, frames: Int, channels: Int, splitStem: Int,
+    /// Like `render`, without the master, for the transposed Live: the stems that follow the drums (the drums and
+    /// the click, `Stem.followsDrums`) into `split`, the others summed into `rest`, both stereo interleaved, with the
+    /// stem gains and the gap guard. `finish` applies the master on the sum and maps it on the output channels.
+    public func renderSplit(stemFrames: UnsafePointer<Float>, frames: Int, channels: Int,
                             split: UnsafeMutablePointer<Float>, rest: UnsafeMutablePointer<Float>) {
         let stemStride = frames * channels
         let mapped = min(channels, 2)
         gainRefs.withUnsafeBufferPointer { gains in
-            for f in 0..<frames {
-                let m = gap.next()
-                let splitOut = split + f * 2, restOut = rest + f * 2
-                splitOut[0] = 0; splitOut[1] = 0
-                restOut[0] = 0; restOut[1] = 0
-                for s in 0..<gains.count {
-                    let g = gains[s]._withUnsafeGuaranteedRef { $0.next() } * m
-                    let src = stemFrames + s * stemStride + f * channels
-                    let target = s == splitStem ? splitOut : restOut
-                    for c in 0..<mapped { target[c] += g * src[c] }
+            followsDrums.withUnsafeBufferPointer { followsDrums in
+                for f in 0..<frames {
+                    let m = gap.next()
+                    let splitOut = split + f * 2, restOut = rest + f * 2
+                    splitOut[0] = 0; splitOut[1] = 0
+                    restOut[0] = 0; restOut[1] = 0
+                    for s in 0..<gains.count {
+                        let g = gains[s]._withUnsafeGuaranteedRef { $0.next() } * m
+                        let src = stemFrames + s * stemStride + f * channels
+                        let target = followsDrums[s] ? splitOut : restOut
+                        for c in 0..<mapped { target[c] += g * src[c] }
+                    }
                 }
             }
         }

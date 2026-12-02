@@ -188,6 +188,9 @@ public enum Event: Codable, Sendable, Equatable {
     case measuredDelay(seconds: Double)
     /// Live tempo, every `LiveTempoWindow.hop` s with the panel open; `nil` on silence.
     case tempo(bpm: Double?)
+    /// The Live click's tempo as it clicks, in the meter's beat (the dotted quarter in 6/8), with the panel open
+    /// while the click plays, only when it changes; `nil` without. Typing a tempo starts from it.
+    case clickTempo(bpm: Double?)
     /// Live key, only when it changes; `nil` on silence.
     case key(MusicalKey?)
     /// The Studio key so far, for the stems in `folder`: after `.stemsReady`, then as the windows arrive.
