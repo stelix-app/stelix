@@ -233,6 +233,8 @@ struct StudioView: View {
                 Text(Copy.name(level))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    // The row centers the two text boxes, which leaves the smaller letters above the title's middle.
+                    .offset(y: 0.5)
             }
             Spacer(minLength: Tokens.spaceS)
             StudioMoreMenu(studio: studio)
