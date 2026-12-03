@@ -21,6 +21,37 @@ enum AudioTestSignals {
         return out
     }
 
+    /// Hits far enough from one another to be told apart at any speed, and never at the same point of a block.
+    static let hitTimes: [Double] = [0.5, 0.914, 1.355, 1.727, 2.127, 2.555, 2.914, 3.3]
+
+    /// Hits like a snare's, at `times` in seconds: white noise decaying in 40 ms, interleaved.
+    static func snares(at times: [Double], frames: Int, rate: Double) -> [Float] {
+        var out = [Float](repeating: 0, count: frames * 2)
+        var seed: UInt32 = 99
+        for time in times {
+            let start = Int(rate * time)
+            for i in 0..<Int(rate * 0.2) where start + i < frames {
+                seed = seed &* 1_664_525 &+ 1_013_904_223
+                let noise = Float(seed >> 8) / Float(1 << 24) * 2 - 1
+                let v = 0.8 * noise * Float(exp(-Double(i) / rate / 0.04))
+                out[(start + i) * 2] = v
+                out[(start + i) * 2 + 1] = v
+            }
+        }
+        return out
+    }
+
+    /// The onset of each sound within `window` seconds of the `times` (seconds, after `after` frames of delay).
+    static func onsets(_ interleaved: [Float], at times: [Double], after: Int, window: Double, rate: Double) -> [Int] {
+        let frames = interleaved.count / 2
+        return times.compactMap { time in
+            let middle = after + Int(time * rate)
+            let low = max(0, middle - Int(window * rate)), high = min(frames, middle + Int(window * rate))
+            guard low < high else { return nil }
+            return onset(Array(interleaved[low * 2..<high * 2]), rate: rate).map { $0 + low }
+        }
+    }
+
     /// First frame where the 1 ms moving average of |left| reaches half of its maximum.
     static func onset(_ interleaved: [Float], rate: Double) -> Int? {
         let frames = interleaved.count / 2

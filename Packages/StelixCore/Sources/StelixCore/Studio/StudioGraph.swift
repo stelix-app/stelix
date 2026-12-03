@@ -19,10 +19,9 @@ import AVFoundation
 ///
 /// The click (`Stem.click`, when the track has beats) goes wherever the drums go (`Stem.followsDrums`): never
 /// transposed. With its clicks (`clicks`, for the meter chosen) its node plays them one by one rather than the
-/// file, so a new meter is heard at the next scheduling. At another speed a time pitch would smear them:
-/// it goes through a varispeed of its own instead, `clickSpeed`, which runs at the same rate and so lives in
-/// the same time as the drums, and its node plays clicks made for that speed (`ClickTrack.sound`), as late as
-/// the time pitch delays the drums more than the varispeed (`clickShiftFrames`). Without the beats it is
+/// file, so a new meter is heard at the next scheduling. At another speed it goes to `sumMixer` as it is, its sound
+/// the same at any speed, each click at its stretched time, as late as the time pitch delays the drums: the two
+/// are in different times, so they start together only with every clock at 0 (`StudioRenderer`). Without the beats it is
 /// stretched with the drums: a time pitch has one input, so the two meet in `drumsMixer` first.
 ///
 /// The click node plays every click alike; the first of a bar is accented by a node of its own, `accentNode`, that
@@ -59,7 +58,6 @@ public final class StudioGraph {
     private let timePitch = AVAudioUnitTimePitch()
     private let drumsMixer = AVAudioMixerNode()
     private let drumsPitch = AVAudioUnitTimePitch()
-    private let clickSpeed = AVAudioUnitVarispeed()
     /// The click's own mixer and the node that keeps it busy with silence (see above).
     private let clickMixer = AVAudioMixerNode()
     private let clickKeeper = AVAudioPlayerNode()
@@ -76,11 +74,10 @@ public final class StudioGraph {
     /// The clicks the click node plays; empty without beats: then it plays its file.
     private var clicks: [ClickTrack.Hit]
     private var clickSound: ClickSound
-    /// The sound of a click for the current speed and what the accent adds to it, made at the first scheduling at
-    /// that speed; as buffers by length, whole or closed by the next click (`ClickTrack.audible`).
+    /// The sound of a click and what the accent adds to it, made at the first scheduling; as buffers by length, whole
+    /// or closed by the next click (`ClickTrack.audible`).
     private var clickSounds: ClickSounds?
     private struct ClickSounds {
-        let factor: Double
         let tone: [Float]
         let accent: [Float]
         var buffers: [Int: (tone: AVAudioPCMBuffer, accent: AVAudioPCMBuffer)] = [:]
@@ -139,7 +136,6 @@ public final class StudioGraph {
         speed = value
         timePitch.rate = Float(value.factor)
         drumsPitch.rate = Float(value.factor)
-        clickSpeed.rate = Float(value.factor)
         if rewire { connect() }
     }
 
@@ -161,15 +157,26 @@ public final class StudioGraph {
         switch shape {
         case .off: 0
         case .transposed: drumsDelayFrames + latencyFrames
-        case .stretched: Self.latencyFrames(of: timePitch.audioUnit, rate: sampleRate) + latencyFrames
+        case .stretched: stretchFrames + latencyFrames
         }
+    }
+
+    /// Measures the time pitch at a speed before it is set (`StretchLatency`), while the audio still plays.
+    public func prepare(speed: Speed) {
+        if !speed.isNormal { _ = StretchLatency.frames(speed: speed, sampleRate: sampleRate) }
+    }
+
+    /// How late a hit comes out of the time pitch at this speed, measured (`StretchLatency`); what the unit reports if
+    /// it cannot be.
+    private var stretchFrames: Int {
+        StretchLatency.frames(speed: speed, sampleRate: sampleRate)
+            ?? Self.latencyFrames(of: timePitch.audioUnit, rate: sampleRate)
     }
 
     /// How many frames of the files have been heard since the nodes started, from the clock node's sample
     /// time (`playerTime`), never below 0. Stretched, the drums' node counts the file frames its time pitch
     /// has pulled, `factor` per output frame (measured): what is still inside the time pitch and the
-    /// limiter is their output delay in file frames. The time pitch's reported latency is off by about 11 ms
-    /// at 50% and 3 ms at 125% (measured): enough for a cursor.
+    /// limiter is their output delay in file frames.
     public func heardFrames(clockSampleTime: AVAudioFramePosition) -> AVAudioFramePosition {
         switch shape {
         case .off, .transposed:
@@ -236,7 +243,6 @@ public final class StudioGraph {
         }
         timePitch.reset()
         drumsPitch.reset()
-        clickSpeed.reset()
         limiter.reset()
         let start = min(max(0, frame), lengthFrames)
         let count = AVAudioFrameCount(lengthFrames - start)
@@ -251,44 +257,31 @@ public final class StudioGraph {
         }
     }
 
-    /// The click plays clicks made for the speed through `clickSpeed`, not its file through the time pitch.
+    /// The click plays its clicks one by one at their stretched times, not its file through the time pitch.
     private var clicksAtSpeed: Bool { shape == .stretched && !clicks.isEmpty }
 
-    /// File frames by which the clicks are scheduled later than in the file, so they come out of the varispeed
-    /// with the drums out of their time pitch: the difference of the two latencies, which are in output frames,
-    /// times the speed (the node's time runs `factor` per output frame). The time pitch's reported latency,
-    /// 2048 + 2048 ÷ speed, is off: the drums start about 2560 + 1536 ÷ speed frames later at 44.1 kHz (measured,
-    /// also on a snare-like hit), 11 ms less at 50%; corrected here, the click starts within
-    /// 3 ms of a drum hit at every speed.
-    public var clickShiftFrames: Int {
-        let factor = speed.factor
-        let correction = (512 / factor - 512) * sampleRate / 44_100
-        let latency = Double(Self.latencyFrames(of: drumsPitch.audioUnit, rate: sampleRate)
-            - Self.latencyFrames(of: clickSpeed.audioUnit, rate: sampleRate)) - correction
-        return Int((max(0, latency) * factor).rounded())
-    }
-
     private func scheduleClicks(on node: AVAudioPlayerNode, from start: AVAudioFramePosition) {
-        let shift = AVAudioFramePosition(shape == .stretched ? clickShiftFrames : 0)
-        let end = AVAudioFramePosition(lengthFrames)
-        for (index, hit) in clicks.enumerated() where hit.frame >= start && hit.frame < end {
-            let gap = index + 1 < clicks.count ? clicks[index + 1].frame - hit.frame : nil
-            guard let sounds = clickBuffers(for: speed.factor, before: gap) else { continue }
-            let at = AVAudioTime(sampleTime: AVAudioFramePosition(hit.frame) - start + shift, atRate: sampleRate)
+        let shift = shape == .stretched ? stretchFrames : 0
+        // Output frames from the start: the file's, stretched.
+        func time(_ hit: ClickTrack.Hit) -> Int { Int((Double(hit.frame - Int(start)) / speed.factor).rounded()) }
+        for (index, hit) in clicks.enumerated() where hit.frame >= start && hit.frame < lengthFrames {
+            let gap = index + 1 < clicks.count ? time(clicks[index + 1]) - time(hit) : nil
+            guard let sounds = clickBuffers(before: gap) else { continue }
+            let at = AVAudioTime(sampleTime: AVAudioFramePosition(time(hit) + shift), atRate: sampleRate)
             node.scheduleBuffer(sounds.tone, at: at, options: [], completionHandler: nil)
             if hit.accent { accentNode.scheduleBuffer(sounds.accent, at: at, options: [], completionHandler: nil) }
         }
     }
 
-    /// A click for the speed `factor`, closed if the next one comes `gap` frames later; `nil` if nothing of it is heard.
-    private func clickBuffers(for factor: Double, before gap: Int?) -> (tone: AVAudioPCMBuffer, accent: AVAudioPCMBuffer)? {
-        if clickSounds?.factor != factor {
-            let sounds = clickSound.sounds(sampleRate: sampleRate, factor: factor)
+    /// A click, closed if the next one comes `gap` frames later; `nil` if nothing of it is heard.
+    private func clickBuffers(before gap: Int?) -> (tone: AVAudioPCMBuffer, accent: AVAudioPCMBuffer)? {
+        if clickSounds == nil {
+            let sounds = clickSound.sounds(sampleRate: sampleRate)
             // As long as the longer one: the accent's node takes away what is left of the beat's tail.
             let length = max(sounds.tone.count, sounds.accent.count)
             func padded(_ sound: [Float]) -> [Float] { sound + [Float](repeating: 0, count: length - sound.count) }
             let tone = padded(sounds.tone)
-            clickSounds = ClickSounds(factor: factor, tone: tone, accent: zip(padded(sounds.accent), tone).map { $0 - $1 })
+            clickSounds = ClickSounds(tone: tone, accent: zip(padded(sounds.accent), tone).map { $0 - $1 })
         }
         guard let sounds = clickSounds, let format = files[.click]?.processingFormat else { return nil }
         let length = ClickTrack.audible(sounds.tone.count, before: gap, sampleRate: sampleRate)
@@ -333,13 +326,12 @@ public final class StudioGraph {
         for (stem, node) in nodes {
             let target: AVAudioNode
             if stem == .click, clicksAtSpeed {
-                target = clickSpeed
+                target = sumMixer
             } else {
                 target = !stem.followsDrums ? restMixer : shape == .stretched ? drumsMixer : sumMixer
             }
             connect(stem, node, to: target)
         }
-        if clicksAtSpeed { engine.connect(clickSpeed, to: sumMixer, format: format) }
         if shape == .stretched {
             engine.connect(drumsMixer, to: drumsPitch, format: format)
             engine.connect(drumsPitch, to: sumMixer, format: format)
@@ -364,7 +356,7 @@ public final class StudioGraph {
     }
 
     private var processors: [AVAudioNode] {
-        [restMixer, timePitch, drumsMixer, drumsPitch, clickSpeed, clickMixer, clickKeeper, accentMixer, accentNode, accentKeeper,
+        [restMixer, timePitch, drumsMixer, drumsPitch, clickMixer, clickKeeper, accentMixer, accentNode, accentKeeper,
          clickSum, sumMixer, limiter]
     }
 

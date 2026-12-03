@@ -99,7 +99,7 @@ public enum StemTransposer {
 
 /// AUNewTimePitch at a rate other than 1, off real time: it asks for more or less input than it gives, so
 /// its render callback reads the source file itself (zeros after the end). The first `latency` output frames
-/// are dropped, the reported latency at that rate.
+/// are dropped, as measured at that rate (`StretchLatency`).
 final class FileTimeStretch {
     private let unit: AudioUnit
     private let input: AVAudioFile
@@ -123,7 +123,7 @@ final class FileTimeStretch {
         try withoutActuallyEscaping(progress) { progress in
             let stretch = try FileTimeStretch(input: input, semitones: semitones, speed: speed, progress: progress)
             let wanted = AVAudioFramePosition((Double(input.length) / speed.factor).rounded())
-            var skip = stretch.latencyFrames(rate: rate)
+            var skip = StretchLatency.frames(speed: speed, sampleRate: rate) ?? stretch.latencyFrames(rate: rate)
             var written: AVAudioFramePosition = 0
             var time = AudioTimeStamp()
             time.mFlags = .sampleTimeValid

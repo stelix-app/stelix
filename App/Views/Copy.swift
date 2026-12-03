@@ -257,9 +257,9 @@ enum Copy {
     static var lower: String { String(localized: "controls.lower", defaultValue: "Lower") }
     static var raise: String { String(localized: "controls.raise", defaultValue: "Raise") }
     /// In place of "Click tempo" after a value the field refuses.
-    static var clickTempoRange: String {
-        let low = String(Int(ClickMeter.bpmRange.lowerBound))
-        let high = String(Int(ClickMeter.bpmRange.upperBound))
+    static func clickTempoRange(_ range: ClosedRange<Double>) -> String {
+        let low = String(Int(range.lowerBound))
+        let high = String(Int(range.upperBound))
         return String(localized: "clickTempo.range", defaultValue: "From \(low) to \(high) BPM")
     }
     /// 92 or 92.5, in the user's region.

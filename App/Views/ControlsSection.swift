@@ -119,6 +119,8 @@ struct ClickControls: View {
     let accent: Bool
     /// As heard; `nil` without beats.
     let bpm: Double?
+    /// The tempos that can be typed, as heard.
+    var bpmRange = ClickMeter.bpmRange
     /// The click follows Apple's beats.
     let auto: Bool
     let onMeter: (Meter) -> Void
@@ -163,12 +165,12 @@ struct ClickControls: View {
                 // would be one too many. A typed tempo shows its BPM and the note they count.
                 StepperControl(label: auto ? Copy.clickTempo : Copy.clickTempo(meter),
                                spokenLabel: auto ? nil : Copy.clickTempoSpoken(meter),
-                               rangeLabel: Copy.clickTempoRange, value: bpm ?? 0,
+                               rangeLabel: Copy.clickTempoRange(bpmRange), value: bpm ?? 0,
                                format: { auto ? Copy.clickTempoAuto : bpm == nil ? "—" : Copy.clickBPM($0) },
                                parse: { text in
                                    let number = Double(text.trimmingCharacters(in: .whitespaces)
                                        .replacingOccurrences(of: ",", with: "."))
-                                   return number.flatMap { ClickMeter.bpmRange.contains($0) ? ($0 * 10).rounded() / 10 : nil }
+                                   return number.flatMap { bpmRange.contains($0) ? ($0 * 10).rounded() / 10 : nil }
                                },
                                spoken: { auto ? Copy.clickTempoAuto : Copy.bpmSpoken(bpm == nil ? nil : $0) },
                                suffix: auto ? nil : Copy.bpmUnit,

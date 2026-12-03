@@ -82,21 +82,6 @@ struct ClickTrackTests {
         #expect(try ClickTrack.write(beats: [], bars: nil, matching: files, into: folder) == nil)
     }
 
-    /// Played at `factor` by a varispeed, the click comes out as at 100%: `factor` times the frequency, the
-    /// length divided by `factor`.
-    @Test(arguments: [0.5, 0.75, 1.5])
-    func soundForASpeedIsTheSameOnceStretched(factor: Double) {
-        let plain = ClickTrack.sound(accent: false, sampleRate: Self.rate)
-        let slow = ClickTrack.sound(accent: false, sampleRate: Self.rate, factor: factor)
-        #expect(abs(Double(slow.count) / factor - Double(plain.count)) <= 1)
-        // Sample i / factor of the varispeed's output is sample i of the source.
-        for i in stride(from: 0, to: slow.count, by: 7) {
-            let heard = Double(i) / factor
-            let expected = plain[min(plain.count - 1, Int(heard.rounded()))]
-            #expect(abs(slow[i] - expected) < 0.25, "\(i)")
-        }
-    }
-
     @Test func hitsMarkTheBars() {
         let hits = ClickTrack.hits(beats: [1.0, 0.5, -1], bars: [1.01], sampleRate: Self.rate)
         #expect(hits == [ClickTrack.Hit(frame: 22_050, accent: false), ClickTrack.Hit(frame: 44_100, accent: true)])
@@ -511,6 +496,20 @@ struct ClickTrackTests {
             let quarters = (value == 0 ? 8.0 : 4.0 / Double(value)) * (dotted ? 1.5 : 1)
             let bpm = try #require(ClickTrack.autoBPM(beats: (0..<40).map { Double($0) * 60 / 74 }, bars: nil, meter: meter))
             #expect(abs(bpm * quarters - 74) < 0.01, "\(meter.text): \(bpm)")
+        }
+    }
+
+    /// The tempos the click's field takes are as heard: at another speed, those of a track within `bpmRange`.
+    @Test func heardRangeFollowsTheSpeed() {
+        #expect(ClickMeter.heardRange(at: .normal) == 20...400)
+        #expect(ClickMeter.heardRange(at: Speed(percent: 50)) == 10...200)
+        #expect(ClickMeter.heardRange(at: Speed(percent: 20)) == 4...79)
+        #expect(ClickMeter.heardRange(at: Speed(percent: 200)) == 40...800)
+        for percent in Speed.range {
+            let speed = Speed(percent: percent), range = ClickMeter.heardRange(at: speed)
+            for heard in [range.lowerBound, range.upperBound] {
+                #expect(ClickMeter(bpm: heard / speed.factor).bpm == heard / speed.factor, "\(heard) at \(percent)%")
+            }
         }
     }
 

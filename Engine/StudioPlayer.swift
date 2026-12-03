@@ -7,11 +7,11 @@ import Foundation
 import StelixCore
 import Synchronization
 
-/// The Studio player: `AVAudioEngine` with one `AVAudioPlayerNode` per stem, connected by `StudioGraph`
-/// (all on the main mixer at 0 semitones and 100%; the stems but the drums through the time pitch when
-/// transposed; at another speed the drums through one of their own too). They are started together at the
-/// same `AVAudioTime`; pause, seek and a new speed stop all the nodes and reschedule them from the right
-/// frame, so they stay in sync. Positions are frames of the files: the track's time, whatever the speed.
+/// The Studio player: one `AVAudioPlayerNode` per stem, connected by `StudioGraph` (all on the main mixer at 0
+/// semitones and 100%; the stems but the drums through the time pitch when transposed; at another speed the drums
+/// through one of their own too), rendered by `StudioRenderer` inside the `AVAudioEngine` of the output. Pause, seek
+/// and a new speed stop all the nodes; they are started together again from the right frame, so they stay in
+/// sync. Positions are frames of the files: the track's time, whatever the speed.
 /// Every load starts at 0 semitones and 100%: the app sends the transpose and the speed after the stems
 /// (`StudioSession`).
 ///
@@ -24,16 +24,18 @@ final class StudioPlayer: @unchecked Sendable {
     private let emit: @Sendable (Event) -> Void
 
     // On the `queue` queue.
+    /// The output's: the renderer's graph is in one of its own.
     private var engine: AVAudioEngine?
-    private var graph: StudioGraph?
+    private var renderer: StudioRenderer?
+    private var graph: StudioGraph? { renderer?.graph }
     private var nodes: [Stem: AVAudioPlayerNode] = [:]
     private var files: [Stem: AVAudioFile] = [:]
     private var lengthFrames: AVAudioFramePosition = 0
     private var sampleRate = 44_100.0
     /// Frame from which the last scheduling started; the position is this plus the node's time.
     private var startFrame: AVAudioFramePosition = 0
-    /// The last position read from a playing node, updated at every tick. On an output change the
-    /// system stops the engine and `lastRenderTime` becomes nil: we were here.
+    /// The last position read from a playing node, updated at every tick: before the first slice of a start there is
+    /// none, and we are here.
     private var lastPosition: AVAudioFramePosition = 0
     private var playing = false
     private var mix = StemMix.allOn(Stem.studio)
@@ -118,7 +120,7 @@ final class StudioPlayer: @unchecked Sendable {
                 graph.setTranspose(value)
                 return
             }
-            rewire { graph.setTranspose(value) }
+            rewire { $0.setTranspose(value) }
         }
     }
 
@@ -128,8 +130,9 @@ final class StudioPlayer: @unchecked Sendable {
     func setSpeed(_ value: Speed) {
         queue.async { [self] in
             guard let graph else { return }
+            graph.prepare(speed: value)
             guard !graph.needsRewire(transpose: graph.transpose, speed: value) else {
-                rewire { graph.setSpeed(value) }
+                rewire { $0.setSpeed(value) }
                 return
             }
             guard playing else {
@@ -138,8 +141,7 @@ final class StudioPlayer: @unchecked Sendable {
             }
             fadeOut()
             let here = position
-            graph.stop()
-            playing = false
+            stopNodes()
             graph.setSpeed(value)
             startFrame = here
             play()
@@ -171,31 +173,28 @@ final class StudioPlayer: @unchecked Sendable {
 
     /// Playing, schedules again from the same point: the node plays clicks scheduled ahead.
     private func restartClicks() {
-        guard playing, let graph else { return }
+        guard playing else { return }
         fadeOut()
         let here = position
-        graph.stop()
-        playing = false
+        stopNodes()
         startFrame = here
         play()
         emitState()
     }
 
-    /// Stops the engine, applies `change` to the graph, starts again from the same point, playing if it was.
-    private func rewire(_ change: () -> Void) {
-        guard let engine else { return }
+    /// Applies `change` to the graph, its engine stopped, and starts again from the same point, playing if it was.
+    private func rewire(_ change: (StudioGraph) -> Void) {
+        guard let renderer else { return }
         let wasPlaying = playing
         let here = position
         fadeOut()
-        graph?.stop()
-        playing = false
-        engine.stop()
-        change()
-        installTaps()
-        engine.prepare()
-        do { try engine.start() } catch {
-            emit(.failure(EngineFailure(.outputUnplayable)))
+        stopNodes()
+        do throws(EngineFailure) {
+            try renderer.change(change)
+        } catch {
+            emit(.failure(error))
         }
+        installTaps()
         startFrame = here
         if wasPlaying { play() }
         emitState()
@@ -211,7 +210,6 @@ final class StudioPlayer: @unchecked Sendable {
     // MARK: On the `queue` queue
 
     private func build(_ result: StemsResult) throws(EngineFailure) {
-        let engine = AVAudioEngine()
         var files: [Stem: AVAudioFile] = [:]
         for stem in Stem.studioTracks {
             guard let path = result.files[stem] else { continue }
@@ -225,12 +223,20 @@ final class StudioPlayer: @unchecked Sendable {
         bars = result.bars
         eighths = result.eighths
         let clicks = ClickTrack.hits(beats: beats, bars: bars, sampleRate: files[.click]?.processingFormat.sampleRate ?? 44_100)
-        let graph = try StudioGraph(engine: engine, files: files, clicks: clicks, clickSound: clickSound)
+        let renderer = try StudioRenderer(files: files, clicks: clicks, clickSound: clickSound)
+        let graph = renderer.graph
         let length = graph.lengthFrames
         sampleRate = graph.sampleRate
-        self.graph = graph
+        self.renderer = renderer
         self.nodes = graph.nodes
         installTaps()
+        let source = AVAudioSourceNode(format: renderer.format) { isSilence, _, frames, list in
+            isSilence.pointee = ObjCBool(!renderer.render(frames, into: list))
+            return noErr
+        }
+        let engine = AVAudioEngine()
+        engine.attach(source)
+        engine.connect(source, to: engine.mainMixerNode, format: renderer.format)
         engine.prepare()
         do { try engine.start() } catch {
             throw EngineFailure(.outputUnplayable)
@@ -280,10 +286,10 @@ final class StudioPlayer: @unchecked Sendable {
         for node in nodes.values {
             node.removeTap(onBus: 0)
         }
-        graph?.stop()
+        stopNodes()
         engine?.stop()
         engine = nil
-        graph = nil
+        renderer = nil
         nodes = [:]
         files = [:]
         playing = false
@@ -296,13 +302,11 @@ final class StudioPlayer: @unchecked Sendable {
         for stem in nodes.keys { graph?.setVolume(mix.effectiveGain(stem), of: stem) }
     }
 
-    /// From the clock node (the drums, which start as late as the time pitch delays the rest), minus what is
-    /// still on its way to the output (`StudioGraph.heardFrames`), in frames of the files.
+    /// From the renderer (`StudioRenderer.heardFrames`), in frames of the files.
     private var position: AVAudioFramePosition {
         guard playing else { return startFrame }
-        guard let graph, let nodeTime = graph.clockNode.lastRenderTime,
-              let playerTime = graph.clockNode.playerTime(forNodeTime: nodeTime) else { return max(startFrame, lastPosition) }
-        return min(lengthFrames, startFrame + graph.heardFrames(clockSampleTime: playerTime.sampleTime))
+        guard let heard = renderer?.heardFrames else { return max(startFrame, lastPosition) }
+        return min(lengthFrames, startFrame + heard)
     }
 
     private func play() {
@@ -314,18 +318,17 @@ final class StudioPlayer: @unchecked Sendable {
                 return
             }
         }
-        guard let graph else { return }
+        guard let renderer else { return }
+        // Silent before the first slice: `fadeIn` brings it up.
+        engine.mainMixerNode.outputVolume = 0
         // Also empties the time pitch: nothing from before a pause or a seek comes out.
-        graph.schedule(from: startFrame)
-        // All at the same instant (the drums as late as the time pitch delays the rest), 50 ms in the
-        // future: enough to reach all the nodes.
-        let start = AVAudioTime(hostTime: mach_absolute_time() + AVAudioTime.hostTime(forSeconds: 0.05))
-        // At another speed the nodes live in their time pitch's time, which runs `factor` per output frame,
-        // and the lead may stretch with it (it does with a sample time, measured): the fade waits
-        // for the later of the two, at worst 50 ms of music come in muted rather than with a click.
-        let lead = graph.shape == .stretched ? 0.05 / min(1, graph.speed.factor) : 0.05
-        fadeIn(after: lead + Double(graph.startDelayFrames) / sampleRate)
-        graph.play(at: start)
+        do throws(EngineFailure) {
+            try renderer.start(from: startFrame)
+        } catch {
+            emit(.failure(error))
+            return
+        }
+        fadeIn(after: Double(renderer.graph.startDelayFrames) / sampleRate)
         lastPosition = startFrame
         playing = true
     }
@@ -334,9 +337,15 @@ final class StudioPlayer: @unchecked Sendable {
         guard playing else { return }
         fadeOut()
         let here = position
+        stopNodes()
+        startFrame = here
+    }
+
+    /// The output gets silence from here on, at once.
+    private func stopNodes() {
+        renderer?.freeze()
         graph?.stop()
         playing = false
-        startFrame = here
     }
 
     private func seek(to seconds: Double) {
@@ -344,8 +353,7 @@ final class StudioPlayer: @unchecked Sendable {
         let wasPlaying = playing
         if playing {
             fadeOut()
-            graph?.stop()
-            playing = false
+            stopNodes()
         }
         startFrame = min(target, lengthFrames)
         // A seek all the way to the end during play stops there, like at the end of the track: play()
@@ -362,8 +370,7 @@ final class StudioPlayer: @unchecked Sendable {
         // At most 50 ms earlier: better to hear a moment again than to lose what was played into the void
         // during the switch.
         let here = max(startFrame, min(lastPosition, position))
-        graph?.stop()
-        playing = false
+        stopNodes()
         startFrame = here
         emitState()
     }
@@ -431,8 +438,7 @@ final class StudioPlayer: @unchecked Sendable {
         lastPosition = here
         if here >= lengthFrames {
             // End of the track: stopped, and the next play restarts from the beginning.
-            graph?.stop()
-            playing = false
+            stopNodes()
             startFrame = lengthFrames
             emitState()
             return

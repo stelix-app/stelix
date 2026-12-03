@@ -55,18 +55,17 @@ public struct ClickSound: Sendable, Equatable {
                   accentSemitones: settings.accentSemitones)
     }
 
-    /// One click of each kind, mono, to be played at `factor` (a varispeed at that rate): its pitch and length come
-    /// out the same at any speed.
-    public func sounds(sampleRate: Double, factor: Double = 1) -> (tone: [Float], accent: [Float]) {
+    /// One click of each kind, mono.
+    public func sounds(sampleRate: Double) -> (tone: [Float], accent: [Float]) {
         func own(_ accent: Bool) -> [Float] {
-            ClickTrack.sound(accent: accent, sampleRate: sampleRate, factor: factor, note: accent ? notes.accent : notes.beat)
+            ClickTrack.sound(accent: accent, sampleRate: sampleRate, note: accent ? notes.accent : notes.beat)
         }
         func made(_ sample: ClickSample, _ peak: Float, semitones: Int = 0) -> [Float] {
-            let sound = sample.resampled(to: sampleRate * factor / pow(2, Double(semitones) / 12), peak: peak)
+            let sound = sample.resampled(to: sampleRate / pow(2, Double(semitones) / 12), peak: peak)
             // Lower it is longer: no longer than any other click.
-            let limit = Int((ClickSample.maxSeconds * sampleRate * factor).rounded())
+            let limit = Int((ClickSample.maxSeconds * sampleRate).rounded())
             return ClickTrack.closed(sound, at: min(sound.count, limit), sampleRate: sampleRate,
-                                     fade: ClickSample.fadeOutSeconds * factor)
+                                     fade: ClickSample.fadeOutSeconds)
         }
         let tone = beat.map { made($0, ClickTrack.toneAmplitude) } ?? own(false)
         if let accent { return (tone, made(accent, ClickTrack.accentAmplitude)) }

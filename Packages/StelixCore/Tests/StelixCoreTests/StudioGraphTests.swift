@@ -175,13 +175,13 @@ struct StudioGraphTests {
 
     // MARK: Speed
 
-    /// The time pitch's reported latency is off by up to about 11 ms at 50% (measured): the start of
-    /// a sound is checked against it within 15 ms.
-    static let speedTolerance = Int(rate * 0.015)
+    /// The time pitch smears a short sound: its start is checked within 15 ms, or 5 ms of the music when that is more
+    /// (below 33%).
+    static func speedTolerance(_ speed: Speed) -> Int { Int(rate * max(0.015, 0.005 / speed.factor)) }
 
     /// Vocals and drums, the same click at 0.5 s of the file, one at a time, in slices as small as a real
     /// output's: they come out together, at the stretched time after the start delay.
-    @Test(arguments: [50, 75, 125, 150], [0, 3])
+    @Test(arguments: [20, 25, 50, 75, 125, 150, 200], [0, 3])
     func drumsAlignWithTheRestAtSpeed(percent: Int, semitones: Int) throws {
         let frames = Int(Self.rate) * 3
         let click = AudioTestSignals.click(frames: frames, at: Int(Self.rate / 2), rate: Self.rate)
@@ -195,7 +195,7 @@ struct StudioGraphTests {
             for (stem, node) in fixture.graph.nodes { node.volume = stem == solo ? 1 : 0 }
             try fixture.start(lead: 2205)
             delay = fixture.graph.startDelayFrames
-            onsets[solo] = AudioTestSignals.onset(try fixture.render(Int(Self.rate * 1.5)), rate: Self.rate)
+            onsets[solo] = AudioTestSignals.onset(try fixture.render(Int(Self.rate * 0.85 / min(1, speed.factor))), rate: Self.rate)
             fixture.engine.stop()
             fixture.engine.reset()
         }
@@ -205,7 +205,7 @@ struct StudioGraphTests {
         // The start time is in the nodes' own time, which runs `factor` per output frame: the lead is
         // stretched too.
         let expected = Int((Double(2205 + clickAt) / speed.factor).rounded()) + delay
-        #expect(abs(vocals - expected) <= Self.speedTolerance, "vocals \(vocals), expected \(expected)")
+        #expect(abs(vocals - expected) <= Self.speedTolerance(speed), "vocals \(vocals), expected \(expected)")
     }
 
     /// The speed never changes the pitch: 440 Hz stays 440 Hz at 75%, and +3 semitones is still 523 Hz.
@@ -227,7 +227,7 @@ struct StudioGraphTests {
     }
 
     /// The clock counts file frames: after a second of output, about (a second − the start delay) × speed.
-    @Test(arguments: [50, 150])
+    @Test(arguments: [20, 50, 150, 200])
     func clockNodeCountsFileFramesAtSpeed(percent: Int) throws {
         let fixture = try Fixture(vocals: Self.constant(0.1), drums: Self.constant(0.2))
         let speed = Speed(percent: percent)
@@ -260,7 +260,7 @@ struct StudioGraphTests {
         #expect(quiet.map(abs).max()! < 1e-4)
         let onset = try #require(AudioTestSignals.onset(after, rate: Self.rate))
         let expected = delay + Int((Self.rate * 0.5 / speed.factor).rounded())
-        #expect(abs(onset - expected) <= Self.speedTolerance, "\(onset), expected \(expected)")
+        #expect(abs(onset - expected) <= Self.speedTolerance(speed), "\(onset), expected \(expected)")
     }
 
     @Test func needsRewireOnlyWhenTheShapeChanges() throws {
@@ -301,7 +301,7 @@ struct StudioGraphTests {
 
     /// The same click at 0.5 s in the drums and in the click track, one at a time: transposed, or at another
     /// speed, the click comes out with the drums, never through the transposing time pitch.
-    @Test(arguments: [(100, 3), (50, 0), (75, 3), (150, 3)], [4096, 512])
+    @Test(arguments: [(100, 3), (20, 0), (50, 0), (75, 3), (150, 3), (200, 3)], [4096, 512])
     func clickComesOutWithTheDrums(shape: (percent: Int, semitones: Int), slice: Int) throws {
         let frames = Int(Self.rate) * 3
         let click = AudioTestSignals.click(frames: frames, at: Int(Self.rate / 2), rate: Self.rate)
@@ -311,7 +311,7 @@ struct StudioGraphTests {
         for solo in [Stem.vocals, .drums, .click] {
             for (stem, node) in fixture.graph.nodes { node.volume = stem == solo ? 1 : 0 }
             try fixture.start(lead: 2205)
-            onsets[solo] = AudioTestSignals.onset(try fixture.render(Int(Self.rate * 1.6)), rate: Self.rate)
+            onsets[solo] = AudioTestSignals.onset(try fixture.render(Int(Self.rate * 0.85 / min(1, Speed(percent: shape.percent).factor))), rate: Self.rate)
             fixture.engine.stop()
             fixture.engine.reset()
         }
@@ -372,7 +372,7 @@ struct StudioGraphTests {
         return best
     }
 
-    /// At another speed the click plays its own clicks through a varispeed (through the time
+    /// At another speed the click plays its own clicks as they are (through the time
     /// pitch they would be smeared) and still starts with a drum hit (decaying noise, like a snare) that goes through
     /// the time pitch, within 3 ms (measured: 2.3 ms at most, at 150%; a pure sine through the time
     /// pitch smears over 17 ms at 50% and is no measure of a drum).
@@ -386,14 +386,49 @@ struct StudioGraphTests {
         var heard: [Stem: (onset: Int, peak: Int)] = [:]
         for solo in [Stem.drums, .click] {
             for (stem, node) in fixture.graph.nodes { node.volume = stem == solo ? 1 : 0 }
-            try fixture.start(lead: 2205)
-            let out = try fixture.render(Int(Self.rate * 2))
+            try fixture.start()
+            let out = try fixture.render(Int(Self.rate / min(1, Speed(percent: percent).factor)))
             heard[solo] = (try #require(AudioTestSignals.onset(out, rate: Self.rate)), Self.peakFrame(out))
             fixture.engine.stop()
             fixture.engine.reset()
         }
         let drums = try #require(heard[.drums]), click = try #require(heard[.click])
         #expect(abs(click.onset - drums.onset) <= 132, "click \(click.onset), drums \(drums.onset)")
+    }
+
+    /// Over the whole range the time pitch places every hit a little differently (up to about 10 ms of output at 20%),
+    /// so no single hit can be exact: the click is in time with the drums on average, within 5 ms, or
+    /// 3 ms of the music when that is more (below 60%). Three hits, inside
+    /// what the players read ahead of their files; a longer render would outrun them (`Fixture.render`).
+    @Test(.serialized, arguments: [20, 25, 30, 38, 60, 90, 110, 150, 200])
+    func clicksComeOutWithTheDrumsOnAverage(percent: Int) throws {
+        let beats = [0.3, 0.65, 1.0]
+        let frames = Int(Self.rate * 1.1)
+        let planar = ClickTrack.render(beats: beats, bars: nil, frames: frames, sampleRate: Self.rate)
+        var click = [Float](repeating: 0, count: frames * 2)
+        for f in 0..<frames {
+            click[f * 2] = planar[f]
+            click[f * 2 + 1] = planar[frames + f]
+        }
+        let fixture = try Fixture(vocals: [Float](repeating: 0, count: frames * 2),
+                                  drums: AudioTestSignals.snares(at: beats, frames: frames, rate: Self.rate), click: click,
+                                  clicks: ClickTrack.hits(beats: beats, bars: nil, sampleRate: Self.rate), slice: 512)
+        let speed = Speed(percent: percent)
+        try fixture.rewire(.off, speed)
+        var heard: [Stem: [Int]] = [:]
+        for solo in [Stem.drums, .click] {
+            for (stem, node) in fixture.graph.nodes { node.volume = stem == solo ? 1 : 0 }
+            try fixture.start()
+            let out = try fixture.render(Int(Double(frames) / speed.factor) + fixture.graph.startDelayFrames)
+            heard[solo] = AudioTestSignals.onsets(out, at: beats.map { $0 / speed.factor }, after: fixture.graph.startDelayFrames,
+                                                  window: 0.17 / speed.factor, rate: Self.rate)
+            fixture.engine.stop()
+            fixture.engine.reset()
+        }
+        let drums = try #require(heard[.drums]), clicks = try #require(heard[.click])
+        #expect(drums.count == beats.count && clicks.count == beats.count)
+        let late = zip(clicks, drums).map { $0 - $1 }.reduce(0, +) / beats.count
+        #expect(abs(late) <= Int(Self.rate * max(0.005, 0.003 / speed.factor)), "click \(late) frames after the drums")
     }
 
     /// Another meter: the node plays the new clicks from the next scheduling, the file no more.
@@ -409,7 +444,7 @@ struct StudioGraphTests {
         let out = try fixture.render(Int(Self.rate * 1.5))
         let onset = try #require(AudioTestSignals.onset(out, rate: Self.rate))
         let expected = Int((Self.rate * 0.25 / Speed(percent: percent).factor).rounded()) + fixture.graph.startDelayFrames
-        #expect(abs(onset - expected) <= Self.speedTolerance, "\(onset), expected \(expected)")
+        #expect(abs(onset - expected) <= Self.speedTolerance(Speed(percent: percent)), "\(onset), expected \(expected)")
         // Nothing at the old click, 0.5 s of the file.
         let old = Int((Self.rate * 0.5 / Speed(percent: percent).factor).rounded()) + fixture.graph.startDelayFrames
         #expect(out[(old + 200) * 2..<(old + 2000) * 2].map(abs).max()! < 1e-4)
@@ -620,7 +655,7 @@ struct StudioGraphTests {
     }
 
     /// At another speed too, every click starts.
-    @Test(arguments: [50, 75, 150])
+    @Test(arguments: [20, 50, 75, 150, 200])
     func everyLongClickStartsAtSpeed(percent: Int) throws {
         let (fixture, hits) = try Self.fastFixture(percent: percent)
         fixture.graph.setClickSound(Self.longSound())

@@ -109,6 +109,11 @@ public struct ClickMeter: Codable, Sendable, Equatable, Hashable {
     /// A typed Manual tempo, in BPM of the track as it is (100%).
     public static let bpmRange: ClosedRange<Double> = 20...400
 
+    /// The Manual tempos that can be typed at `speed`, as heard, in whole BPM: those of a track within `bpmRange`.
+    public static func heardRange(at speed: Speed) -> ClosedRange<Double> {
+        (bpmRange.lowerBound * speed.factor).rounded(.up)...(bpmRange.upperBound * speed.factor).rounded(.down)
+    }
+
     /// `nil`: the bars Apple found.
     public var meter: Meter?
     /// `nil`: Apple's beats (Auto). Otherwise the track's tempo at 100%, in the meter's beats per minute

@@ -84,22 +84,54 @@ struct StemTransposerTests {
 
     // MARK: Speed
 
-    @Test(arguments: [50, 75, 125, 150])
+    @Test(arguments: [20, 50, 75, 125, 150, 200])
     func lengthAtSpeed(percent: Int) throws {
         let input = [Float](repeating: 0.1, count: 88_200 * 2)
         let expected = Int((88_200 / Speed(percent: percent).factor).rounded())
         #expect(try Self.transpose(input, semitones: 0, speed: Speed(percent: percent)).count == expected * 2)
     }
 
-    /// The time pitch's reported latency is off by up to about 11 ms (measured in the player): within 15 ms.
-    @Test(arguments: [50, 150], [0, 3])
+    /// One short sound, which the time pitch smears: within 15 ms, or 5 ms of the music when that is more (below 33%).
+    @Test(arguments: [20, 25, 50, 150, 200], [0, 3])
     func clickLandsAtTheStretchedFrame(percent: Int, semitones: Int) throws {
         let input = AudioTestSignals.click(frames: Int(TestWAV.rate * 2), at: Int(TestWAV.rate), rate: TestWAV.rate)
         let output = try Self.transpose(input, semitones: semitones, speed: Speed(percent: percent))
         let source = try #require(AudioTestSignals.onset(input, rate: TestWAV.rate))
         let got = try #require(AudioTestSignals.onset(output, rate: TestWAV.rate))
         let expected = Int((Double(source) / Speed(percent: percent).factor).rounded())
-        #expect(abs(got - expected) <= Int(TestWAV.rate * 0.015), "\(got), expected \(expected)")
+        #expect(abs(got - expected) <= Int(TestWAV.rate * max(0.015, 0.005 / Speed(percent: percent).factor)), "\(got), expected \(expected)")
+    }
+
+    /// Saved, the hits are where the saved click puts them (`round(frame ÷ factor)`): on average within 4 ms, or
+    /// 2 ms of the music when that is more (below 50%).
+    @Test(.serialized, arguments: [20, 21, 25, 30, 38, 60, 90, 110, 150, 200])
+    func hitsLandAtTheStretchedFramesOnAverage(percent: Int) throws {
+        let times = AudioTestSignals.hitTimes
+        let factor = Speed(percent: percent).factor
+        let input = AudioTestSignals.snares(at: times, frames: Int(TestWAV.rate * (times.last! + 1)), rate: TestWAV.rate)
+        let output = try Self.transpose(input, semitones: 0, speed: Speed(percent: percent))
+        let source = AudioTestSignals.onsets(input, at: times, after: 0, window: 0.2, rate: TestWAV.rate)
+        let got = AudioTestSignals.onsets(output, at: times.map { $0 / factor }, after: 0, window: 0.2 / factor, rate: TestWAV.rate)
+        #expect(source.count == times.count && got.count == times.count)
+        let late = zip(got, source).map { Double($0) - Double($1) / factor }.reduce(0, +) / Double(times.count)
+        #expect(abs(late) <= TestWAV.rate * max(0.004, 0.002 / factor), "\(late) frames")
+    }
+
+    /// Nothing drifts along a track: the hits are as late at its end as at its start.
+    @Test(.serialized, arguments: [20, 45, 60, 90, 110])
+    func hitsDoNotDriftAlongTheTrack(percent: Int) throws {
+        let factor = Speed(percent: percent).factor
+        let start = AudioTestSignals.hitTimes, end = start.map { $0 + 16 }
+        let input = AudioTestSignals.snares(at: start + end, frames: Int(TestWAV.rate * 21), rate: TestWAV.rate)
+        let output = try Self.transpose(input, semitones: 0, speed: Speed(percent: percent))
+        func late(_ times: [Double]) throws -> Double {
+            let source = AudioTestSignals.onsets(input, at: times, after: 0, window: 0.2, rate: TestWAV.rate)
+            let got = AudioTestSignals.onsets(output, at: times.map { $0 / factor }, after: 0, window: 0.2 / factor, rate: TestWAV.rate)
+            try #require(source.count == times.count && got.count == times.count)
+            return zip(got, source).map { Double($0) - Double($1) / factor }.reduce(0, +) / Double(times.count)
+        }
+        let drift = try late(end) - late(start)
+        #expect(abs(drift) <= TestWAV.rate * max(0.005, 0.002 / factor), "\(drift) frames")
     }
 
     @Test func shortFileAtSpeedHasTheStretchedLength() throws {

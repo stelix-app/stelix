@@ -13,7 +13,7 @@ import Foundation
 /// one every 4 in 4/4, every 3 in 3/4; in odd meters Apple still counts 4).
 ///
 /// At another speed the player does not stretch this file, which would smear the clicks: it
-/// plays `sound(accent:sampleRate:factor:)` on each `Hit` through a varispeed (`StudioGraph`).
+/// plays `sound(accent:sampleRate:)` on each `Hit`, at its stretched time (`StudioGraph`).
 public enum ClickTrack {
     /// A pure sine at the note's frequency (a sine pushed towards a square was sour), loud: 0.9 and 1.0 instead of 0.5
     /// and 0.7, and a little longer.
@@ -181,17 +181,15 @@ public enum ClickTrack {
         ((value % divisor) + divisor) % divisor
     }
 
-    /// One click, mono, to be played at `factor` (a varispeed at that rate): its pitch and length come out
-    /// the same at any speed. At 1, the click of the file. Without a `note`, the usual one.
-    public static func sound(accent: Bool, sampleRate: Double, factor: Double = 1, note: ClickPitch? = nil) -> [Float] {
+    /// One click, mono. Without a `note`, the usual one.
+    public static func sound(accent: Bool, sampleRate: Double, note: ClickPitch? = nil) -> [Float] {
         let note = note ?? (accent ? .accent : .beat)
-        let frequency = note.frequency / factor
         let amplitude = accent ? accentAmplitude : toneAmplitude
         let longer = max(1, decayCycles / note.frequency / decaySeconds)
-        let decay = decaySeconds * longer * factor
-        return (0..<Int((lengthSeconds * longer * factor * sampleRate).rounded())).map { i in
+        let decay = decaySeconds * longer
+        return (0..<Int((lengthSeconds * longer * sampleRate).rounded())).map { i in
             let t = Double(i) / sampleRate
-            return amplitude * Float(sin(2 * .pi * frequency * t) * exp(-t / decay))
+            return amplitude * Float(sin(2 * .pi * note.frequency * t) * exp(-t / decay))
         }
     }
 

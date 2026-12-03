@@ -23,9 +23,9 @@ struct ClickSoundTests {
     static func peak(_ samples: [Float]) -> Float { samples.map(abs).max() ?? 0 }
 
     @Test func withoutFilesItIsStelixsOwn() {
-        let sounds = ClickSound.standard.sounds(sampleRate: 48_000, factor: 0.75)
-        #expect(sounds.tone == ClickTrack.sound(accent: false, sampleRate: 48_000, factor: 0.75))
-        #expect(sounds.accent == ClickTrack.sound(accent: true, sampleRate: 48_000, factor: 0.75))
+        let sounds = ClickSound.standard.sounds(sampleRate: 48_000)
+        #expect(sounds.tone == ClickTrack.sound(accent: false, sampleRate: 48_000))
+        #expect(sounds.accent == ClickTrack.sound(accent: true, sampleRate: 48_000))
     }
 
     @Test func oneFileGivesAHigherAndShorterAccent() {
@@ -47,11 +47,10 @@ struct ClickSoundTests {
     }
 
     /// Lower it is longer, but never past what a click lasts, and it fades out there.
-    @Test(arguments: [1.0, 0.5, 1.5])
-    func aLowerAccentIsNotPastTheLimit(factor: Double) {
+    @Test func aLowerAccentIsNotPastTheLimit() {
         let sound = ClickSound(beat: Self.sine(500, seconds: 0.3), accent: nil, accentSemitones: -12)
-        let accent = sound.sounds(sampleRate: Self.rate, factor: factor).accent
-        #expect(accent.count == Int((ClickSample.maxSeconds * Self.rate * factor).rounded()))
+        let accent = sound.sounds(sampleRate: Self.rate).accent
+        #expect(accent.count == Int((ClickSample.maxSeconds * Self.rate).rounded()))
         #expect(abs(accent.last!) < 0.01)
         #expect(Self.peak(Array(accent.suffix(20))) < 0.1)
     }
@@ -82,7 +81,7 @@ struct ClickSoundTests {
         for sound in [ClickSound(beat: Self.sine(500), accent: nil),
                       ClickSound(beat: Self.sine(500), accent: Self.sine(900, seconds: 0.1))] {
             for rate in [44_100.0, 48_000, 96_000] {
-                let sounds = sound.sounds(sampleRate: rate, factor: 0.75)
+                let sounds = sound.sounds(sampleRate: rate)
                 #expect(abs(Self.peak(sounds.tone) - 0.9) < 0.001)
                 #expect(abs(Self.peak(sounds.accent) - 1) < 0.001)
             }
@@ -102,15 +101,6 @@ struct ClickSoundTests {
         #expect(abs(Self.frequency(sounds.accent, rate: Self.rate) - 900) < 15)
     }
 
-    /// Played by a varispeed at `factor`, it comes out with its pitch and its length.
-    @Test(arguments: [0.5, 0.75, 1.5])
-    func aSpeedIsCompensated(factor: Double) {
-        let sounds = ClickSound(beat: Self.sine(500), accent: nil).sounds(sampleRate: Self.rate, factor: factor)
-        #expect(abs(Double(sounds.tone.count) - 0.2 * Self.rate * factor) <= 1)
-        // One crossing more or less in the shortest of them is 17 Hz.
-        #expect(abs(Self.frequency(sounds.tone, rate: Self.rate) - 500 / factor) < 20)
-    }
-
     @Test func anotherRateKeepsPitchAndLength() {
         let sounds = ClickSound(beat: Self.sine(500), accent: nil).sounds(sampleRate: 48_000)
         #expect(abs(Double(sounds.tone.count) - 0.2 * 48_000) <= 1)
@@ -120,11 +110,9 @@ struct ClickSoundTests {
     /// The attack stays at the first samples: a resampling must not smear it later.
     @Test func theAttackStaysAtTheStart() {
         let sample = ClickSample(samples: ClickSampleTests.hit(amplitude: 1))
-        for factor in [1.0, 0.5, 1.5] {
-            let sounds = ClickSound(beat: sample, accent: nil).sounds(sampleRate: 48_000, factor: factor)
-            for sound in [sounds.tone, sounds.accent] {
-                #expect((sound.firstIndex { abs($0) >= 0.4 } ?? .max) < 48)
-            }
+        let sounds = ClickSound(beat: sample, accent: nil).sounds(sampleRate: 48_000)
+        for sound in [sounds.tone, sounds.accent] {
+            #expect((sound.firstIndex { abs($0) >= 0.4 } ?? .max) < 48)
         }
     }
 
