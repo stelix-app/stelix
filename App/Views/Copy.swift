@@ -757,7 +757,7 @@ enum Copy {
 
     static var welcomeHelloTitle: String { String(localized: "welcome.hello.title", defaultValue: "Welcome to Stelix") }
     static var welcomeHelloText: String {
-        String(localized: "welcome.hello.text", defaultValue: "Every song, split into stems.\nIn real time.")
+        String(localized: "welcome.hello.text", defaultValue: "Any song, split into stems.\nLive.")
     }
     static var welcomeInsideTitle: String {
         String(localized: "welcome.inside.title", defaultValue: "Hear what’s inside\na song.")
