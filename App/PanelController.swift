@@ -57,6 +57,10 @@ final class RoundedClipView: NSView {
 
     var isVisible: Bool { hosting != nil }
 
+    /// The panel was opened with Stelix active (from the welcome window): closing it gives the
+    /// keyboard back. Opened from the menu bar, Stelix never had it.
+    var givesBackKeyboard = false
+
     /// True while a file picker is open: click outside and Esc do not close
     /// the panel (Esc goes to the picker).
     var holdOpen = false
@@ -130,6 +134,11 @@ final class RoundedClipView: NSView {
         clickSound.isOpen = false
         controller.panelClosed()
         onHide?()
+        if givesBackKeyboard {
+            givesBackKeyboard = false
+            // On the next turn: the update window, if this makes room for it, has it by then.
+            DispatchQueue.main.async { giveBackKeyboard() }
+        }
     }
 
     /// The panel content as PNG (for `--snapshot`). The glass may be missing, the layout not.

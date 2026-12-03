@@ -9,34 +9,11 @@ import SwiftUI
 /// `UpdateCenter.present` opens it: by itself in front of the other apps without taking the
 /// keyboard, or active after a click in Settings. Its close button counts as Later
 /// (`UpdateCenter.windowClosed`). Created once and reused.
-///
-/// Stelix has no menu bar of its own, so Esc and ⌘W (close, as the red button) and ⌘Q arrive here.
-final class UpdateNSWindow: NSWindow {
-    override func cancelOperation(_ sender: Any?) {
-        performClose(sender)
-    }
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        guard flags == .command else { return super.performKeyEquivalent(with: event) }
-        switch event.charactersIgnoringModifiers {
-        case "w":
-            performClose(nil)
-            return true
-        case "q":
-            NSApp.terminate(nil)
-            return true
-        default:
-            return super.performKeyEquivalent(with: event)
-        }
-    }
-}
-
 @MainActor final class UpdateWindowController: NSObject, NSWindowDelegate {
     private static let cornerRadius: CGFloat = PanelController.cornerRadius
 
     private let updates: UpdateCenter
-    private var window: NSWindow?
+    private var window: DialogWindow?
     /// The top edge stays where it is when the content grows or shrinks (download, ready…).
     private var size: CGSize = .zero
 
@@ -45,7 +22,7 @@ final class UpdateNSWindow: NSWindow {
     }
 
     func show(activating: Bool) {
-        let window: NSWindow
+        let window: DialogWindow
         if let existing = self.window {
             window = existing
         } else {
@@ -53,6 +30,7 @@ final class UpdateNSWindow: NSWindow {
             window = makeWindow()
             window.center()
         }
+        window.holdsKeyboard = activating || window.isVisible && window.holdsKeyboard
         if activating {
             NSApp.activate()
             window.makeKeyAndOrderFront(nil)
@@ -74,18 +52,11 @@ final class UpdateNSWindow: NSWindow {
     }
 
     func windowWillClose(_ notification: Notification) {
-        DispatchQueue.main.async { [weak self] in self?.giveBackKeyboard() }
+        DispatchQueue.main.async { giveBackKeyboard() }
     }
 
-    /// With the window gone and the panel closed, Stelix has nothing to type into: the app the
-    /// user came from gets the keyboard back instead of nobody having it.
-    private func giveBackKeyboard() {
-        guard NSApp.isActive, !NSApp.windows.contains(where: { $0 is KeyablePanel && $0.isVisible }) else { return }
-        NSApp.deactivate()
-    }
-
-    private func makeWindow() -> NSWindow {
-        let window = UpdateNSWindow(
+    private func makeWindow() -> DialogWindow {
+        let window = DialogWindow(
             contentRect: NSRect(x: 0, y: 0, width: UpdateWindow.width, height: 300),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,

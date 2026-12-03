@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Gabriele Carsana. See the NOTICE file for the additional terms.
+
+import AppKit
+import StelixCore
+import SwiftUI
+
+/// The welcome window (`WelcomeView`): opened once, at the first launch. Its content exists only
+/// while it is open: closed, nothing of it stays in memory or moves.
+@MainActor final class WelcomeWindowController: NSObject, NSWindowDelegate {
+    private let state: WelcomeState
+    /// Closed, whatever closed it.
+    private let onClose: () -> Void
+    /// Done, or Skip with no consent to go to, after the window is gone.
+    private let onDone: () -> Void
+    private var window: NSWindow?
+
+    init(state: WelcomeState, onClose: @escaping () -> Void, onDone: @escaping () -> Void) {
+        self.state = state
+        self.onClose = onClose
+        self.onDone = onDone
+    }
+
+    /// In front and with the keyboard. Where macOS does not let Stelix have it (opened at login), in front.
+    func show() {
+        guard window == nil else { return }
+        let window = makeWindow()
+        self.window = window
+        window.center()
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
+        // No ring around the first button.
+        window.makeFirstResponder(nil)
+    }
+
+    private func finish() {
+        guard let window else { return }
+        window.close()
+        onDone()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let window else { return }
+        window.contentView = nil
+        self.window = nil
+        onClose()
+        DispatchQueue.main.async { giveBackKeyboard() }
+    }
+
+    private func makeWindow() -> NSWindow {
+        let window = DialogWindow(
+            contentRect: NSRect(origin: .zero, size: WelcomeLayout.window),
+            styleMask: [.titled, .closable, .fullSizeContentView],
+            backing: .buffered,
+            defer: true)
+        window.holdsKeyboard = true
+        window.title = Copy.welcomeHelloTitle
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isMovableByWindowBackground = true
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.backgroundColor = NSColor(WelcomeBackdrop.color)
+        // Over a full-screen app (a DAW) it opens there, not on another Space.
+        window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        window.standardWindowButton(.miniaturizeButton)?.isEnabled = false
+        window.standardWindowButton(.zoomButton)?.isEnabled = false
+        window.delegate = self
+
+        let pictures = WelcomePictures(language: Bundle.main.preferredLocalizations.first)
+        let hosting = NSHostingView(rootView: WelcomeView(state: state, pictures: pictures) { [weak self] in
+            self?.finish()
+        })
+        hosting.sizingOptions = []
+        window.contentView = hosting
+        window.setContentSize(WelcomeLayout.window)
+        return window
+    }
+}

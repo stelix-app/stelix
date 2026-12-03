@@ -16,6 +16,11 @@ for pat in 'MenuBarExtra' '\.sheet\(' 'NavigationStack' 'openSettings' 'LinearGr
 $hits"
 done
 
+# RadialGradient: only the faint backdrop of the welcome window.
+hits=$(grep -nE 'RadialGradient' $FILES | grep -v '^App/Views/Welcome/WelcomeParts\.swift:' || true)
+[ -n "$hits" ] && fail "RadialGradient outside WelcomeParts.swift:
+$hits"
+
 # .shadow( with radius > 8 (or without an explicit radius: the default is 10)
 hits=$(grep -nE '\.shadow\(' $FILES | awk '{
   if (match($0, /radius: *[0-9.]+/)) { r = substr($0, RSTART, RLENGTH); sub(/radius: */, "", r); if (r+0 > 8) print }
@@ -42,6 +47,9 @@ $hits"
 
 # Localized strings: code and String Catalogs agree
 "$ROOT/scripts/check-strings.py" || FAIL=1
+
+# The welcome window's pictures
+"$ROOT/scripts/check-welcome.sh" || FAIL=1
 
 [ $FAIL -eq 0 ] && echo "lint-ui: ok"
 exit $FAIL

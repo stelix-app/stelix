@@ -4522,6 +4522,312 @@
           }
         }
       }
+    },
+    "welcome.back": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indietro"
+          }
+        }
+      }
+    },
+    "welcome.click.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requires macOS 27."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Richiede macOS 27."
+          }
+        }
+      }
+    },
+    "welcome.click.text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play in time with a click that follows the song. Choose the meter and accent, and use the sound you like."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suona a tempo con un click che segue il brano. Scegli metro e accento, e usa il suono che preferisci."
+          }
+        }
+      }
+    },
+    "welcome.controls.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BPM and key detection requires macOS 27."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il rilevamento di BPM e tonalità richiede macOS 27."
+          }
+        }
+      }
+    },
+    "welcome.controls.text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too high for your voice? Change the key. Too fast to practice? In Studio, slow it down without changing the pitch."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Troppo alta per la tua voce? Cambia tonalità. Troppo veloce da studiare? In Studio la rallenti senza cambiare intonazione."
+          }
+        }
+      }
+    },
+    "welcome.controls.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controls"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controlli"
+          }
+        }
+      }
+    },
+    "welcome.done": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fine"
+          }
+        }
+      }
+    },
+    "welcome.hello.text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every song, split into stems.\nIn real time."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ogni brano, diviso in stem.\nIn tempo reale."
+          }
+        }
+      }
+    },
+    "welcome.hello.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welcome to Stelix"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benvenuto in Stelix"
+          }
+        }
+      }
+    },
+    "welcome.inside.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hear what’s inside\na song."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ascolta cosa c’è\ndentro una canzone."
+          }
+        }
+      }
+    },
+    "welcome.live.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold a stem to hear it alone."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tieni premuto uno stem per sentirlo da solo."
+          }
+        }
+      }
+    },
+    "welcome.live.text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play a song on your Mac, from any app, and Stelix splits it as you listen. Take out the vocals and sing along, or the drums and play them yourself."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fai partire una canzone sul Mac, da qualsiasi app, e Stelix la divide mentre l’ascolti. Togli la voce per cantarci sopra, o la batteria per suonarla tu."
+          }
+        }
+      }
+    },
+    "welcome.menuBar.text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find Stelix at the top, in the menu bar. When you don’t need it, switch to Original: your Mac sounds as usual."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trovi Stelix in alto, nella barra dei menu. Quando non ti serve passa a Originale: il Mac torna a suonare come sempre."
+          }
+        }
+      }
+    },
+    "welcome.menuBar.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always within reach"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sempre a portata di mano"
+          }
+        }
+      }
+    },
+    "welcome.next": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avanti"
+          }
+        }
+      }
+    },
+    "welcome.skip": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salta"
+          }
+        }
+      }
+    },
+    "welcome.start": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inizia"
+          }
+        }
+      }
+    },
+    "welcome.studio.text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When you want the best quality. Record what your Mac plays or drop a file: you get up to six stems, ready to save as WAV."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quando vuoi la migliore qualità. Registra quello che suona il Mac o trascina un file: ottieni fino a sei stem, pronti da salvare in WAV."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -752,4 +752,45 @@ enum Copy {
     static func settingsUpdateAvailable(_ version: String) -> String {
         String(localized: "settings.updateAvailable", defaultValue: "Stelix \(version) available")
     }
+
+    // MARK: - Welcome
+
+    static var welcomeHelloTitle: String { String(localized: "welcome.hello.title", defaultValue: "Welcome to Stelix") }
+    static var welcomeHelloText: String {
+        String(localized: "welcome.hello.text", defaultValue: "Every song, split into stems.\nIn real time.")
+    }
+    static var welcomeInsideTitle: String {
+        String(localized: "welcome.inside.title", defaultValue: "Hear what’s inside\na song.")
+    }
+    static var welcomeLiveText: String {
+        String(localized: "welcome.live.text", defaultValue: "Play a song on your Mac, from any app, and Stelix splits it as you listen. Take out the vocals and sing along, or the drums and play them yourself.")
+    }
+    static var welcomeLiveNote: String {
+        String(localized: "welcome.live.note", defaultValue: "Hold a stem to hear it alone.")
+    }
+    static var welcomeStudioText: String {
+        String(localized: "welcome.studio.text", defaultValue: "When you want the best quality. Record what your Mac plays or drop a file: you get up to six stems, ready to save as WAV.")
+    }
+    static var welcomeControlsTitle: String { String(localized: "welcome.controls.title", defaultValue: "Controls") }
+    static var welcomeControlsText: String {
+        String(localized: "welcome.controls.text", defaultValue: "Too high for your voice? Change the key. Too fast to practice? In Studio, slow it down without changing the pitch.")
+    }
+    static var welcomeControlsNote: String {
+        String(localized: "welcome.controls.note", defaultValue: "BPM and key detection requires macOS 27.")
+    }
+    static var welcomeClickText: String {
+        String(localized: "welcome.click.text", defaultValue: "Play in time with a click that follows the song. Choose the meter and accent, and use the sound you like.")
+    }
+    static var welcomeClickNote: String { String(localized: "welcome.click.note", defaultValue: "Requires macOS 27.") }
+    static var welcomeMenuBarTitle: String {
+        String(localized: "welcome.menuBar.title", defaultValue: "Always within reach")
+    }
+    static var welcomeMenuBarText: String {
+        String(localized: "welcome.menuBar.text", defaultValue: "Find Stelix at the top, in the menu bar. When you don’t need it, switch to Original: your Mac sounds as usual.")
+    }
+    static var welcomeStart: String { String(localized: "welcome.start", defaultValue: "Start") }
+    static var welcomeNext: String { String(localized: "welcome.next", defaultValue: "Next") }
+    static var welcomeBack: String { String(localized: "welcome.back", defaultValue: "Back") }
+    static var welcomeSkip: String { String(localized: "welcome.skip", defaultValue: "Skip") }
+    static var welcomeDone: String { String(localized: "welcome.done", defaultValue: "Done") }
 }

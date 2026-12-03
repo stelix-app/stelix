@@ -14,6 +14,8 @@ INSTALL=1
 
 # Every source file says where its license terms are.
 "$ROOT/scripts/check-headers.sh"
+# The welcome window's pictures: with one missing, its slide would show the text alone.
+"$ROOT/scripts/check-welcome.sh"
 
 # project.yml reads the identity from the environment (XcodeGen expands ${STELIX_SIGN_IDENTITY}).
 export STELIX_SIGN_IDENTITY="$IDENTITY"

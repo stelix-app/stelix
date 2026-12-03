@@ -16,11 +16,13 @@ import StelixCore
 ///   the download notice of the mode's level, Settings with the notice of Download All, or
 ///   Settings with "Stelix X available" for a made-up newer version (the update window is a window
 ///   of its own: it is looked at live, with `scripts/update-test-feed.sh`).
+/// - `--show welcome`: opens the welcome window, seen or not, without counting as having seen it
+///   (not in a snapshot); `--welcome-slide <1-7>` starts from that slide.
 /// - `--update-feed <url>`: asks this address instead of the repository's latest release, for the
 ///   local test of updates (http://127.0.0.1 allowed). The signature check stays.
 struct LaunchOptions {
     enum Show: String {
-        case settings, about, notice, settingsAll = "settings-all", update
+        case settings, about, notice, settingsAll = "settings-all", update, welcome
     }
 
     var demoEngine = false
@@ -28,6 +30,7 @@ struct LaunchOptions {
     var snapshot: (url: URL, mode: Mode)?
     var noModels = false
     var show: Show?
+    var welcomeSlide: Int?
     var updateFeed: URL?
 
     static func parse(_ arguments: [String]) -> LaunchOptions {
@@ -41,6 +44,8 @@ struct LaunchOptions {
                 options.noModels = true
             case "--show":
                 options.show = rest.popFirst().flatMap(Show.init(rawValue:))
+            case "--welcome-slide":
+                options.welcomeSlide = rest.popFirst().flatMap { Int($0) }
             case "--update-feed":
                 options.updateFeed = rest.popFirst().flatMap(URL.init(string:))
             case "--open-panel":
@@ -66,6 +71,8 @@ struct LaunchOptions {
     private let options: LaunchOptions
     /// Falso in --snapshot e --demo-engine.
     private let ownsScratch: Bool
+    /// Whether the welcome window opens by itself, read before this launch saves anything.
+    private let welcomeFirstRun: WelcomeFirstRun
     private let router = EventRouter()
     private let live: LiveViewModel
     private let studio: StudioViewModel
@@ -75,6 +82,9 @@ struct LaunchOptions {
     private let updates: UpdateCenter?
     private var updateTimer: Timer?
     private var updateWindow: UpdateWindowController?
+    /// What opens the update window goes through here: it waits for the welcome window to close.
+    private var updateGate: UpdateGate?
+    private var welcomeWindow: WelcomeWindowController?
     private let settings = SettingsModel()
     private let panel: PanelController
     private var statusItem: StatusItemController?
@@ -94,6 +104,11 @@ struct LaunchOptions {
 
     init(options: LaunchOptions) {
         self.options = options
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String).flatMap(AppVersion.init)
+        welcomeFirstRun = WelcomeFirstRun(
+            defaults: .standard, version: version,
+            usedBefore: WelcomeFirstRun.usedBefore(defaults: .standard,
+                                                   supportFolder: .applicationSupportDirectory.appending(path: "Stelix")))
         let demo = options.demoEngine
         let defaults = options.snapshot == nil ? UserDefaults.standard : Self.snapshotDefaults()
         // Snapshot and DemoEngine do not touch the temporary folder: a real Stelix may be open.
@@ -254,8 +269,12 @@ struct LaunchOptions {
                                           library: models.library, updates: updates)
         if options.snapshot == nil, let updates {
             updateWindow = UpdateWindowController(updates: updates)
-            updates.present = { [weak self] how in self?.presentUpdate(how) }
+            let gate = UpdateGate(isWanted: { updates.showsDot }, open: { [weak self] in self?.presentUpdate($0) })
+            updateGate = gate
+            updates.present = { gate.present($0) }
         }
+        // Before the first check for updates, so that its window waits.
+        openWelcomeIfNeeded()
         if ownsScratch, let updates { startUpdateChecks(updates) }
         installSigterm()
         if ownsScratch {
@@ -283,6 +302,30 @@ struct LaunchOptions {
             statusItem?.open()
             if options.show == .notice { models.library.requestDownload(ModelID.allCases) }
         }
+    }
+
+    /// The welcome window: by itself (`WelcomeFirstRun`) or with `--show welcome`. By itself, it counts as
+    /// seen as soon as it opens.
+    private func openWelcomeIfNeeded() {
+        guard options.snapshot == nil else { return }
+        let asked = options.show == .welcome
+        guard asked || ownsScratch && options.openPanel == nil && welcomeFirstRun.shouldOpen else { return }
+        if !asked { welcomeFirstRun.markOpened() }
+        let state = WelcomeState(consent: false)
+        if let number = options.welcomeSlide, let slide = WelcomeSlide(rawValue: number - 1) { state.show(slide) }
+        let welcome = WelcomeWindowController(
+            state: state,
+            onClose: { [weak self] in
+                self?.welcomeWindow = nil
+                self?.updateGate?.release()
+            },
+            onDone: { [weak self] in
+                self?.panel.givesBackKeyboard = true
+                self?.statusItem?.open()
+            })
+        welcomeWindow = welcome
+        updateGate?.hold()
+        welcome.show()
     }
 
     /// The update window: by itself without taking the keyboard; from Settings (or Check Now) in
@@ -368,7 +411,7 @@ struct LaunchOptions {
             case .live: models.library.requestDownload(ModelCatalog.models(for: live.level))
             case .studio: models.library.requestDownload(ModelCatalog.models(for: studio.level))
             }
-        case nil:
+        case .welcome, nil:
             break
         }
         Task {
