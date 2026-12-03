@@ -71,8 +71,6 @@ struct LaunchOptions {
     private let options: LaunchOptions
     /// Falso in --snapshot e --demo-engine.
     private let ownsScratch: Bool
-    /// Whether the welcome window opens by itself, read before this launch saves anything.
-    private let welcomeFirstRun: WelcomeFirstRun
     private let router = EventRouter()
     private let live: LiveViewModel
     private let studio: StudioViewModel
@@ -104,11 +102,6 @@ struct LaunchOptions {
 
     init(options: LaunchOptions) {
         self.options = options
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String).flatMap(AppVersion.init)
-        welcomeFirstRun = WelcomeFirstRun(
-            defaults: .standard, version: version,
-            usedBefore: WelcomeFirstRun.usedBefore(defaults: .standard,
-                                                   supportFolder: .applicationSupportDirectory.appending(path: "Stelix")))
         let demo = options.demoEngine
         let defaults = options.snapshot == nil ? UserDefaults.standard : Self.snapshotDefaults()
         // Snapshot and DemoEngine do not touch the temporary folder: a real Stelix may be open.
@@ -308,9 +301,10 @@ struct LaunchOptions {
     /// seen as soon as it opens.
     private func openWelcomeIfNeeded() {
         guard options.snapshot == nil else { return }
+        let firstRun = WelcomeFirstRun(defaults: .standard)
         let asked = options.show == .welcome
-        guard asked || ownsScratch && options.openPanel == nil && welcomeFirstRun.shouldOpen else { return }
-        if !asked { welcomeFirstRun.markOpened() }
+        guard asked || ownsScratch && options.openPanel == nil && firstRun.shouldOpen else { return }
+        if !asked { firstRun.markOpened() }
         let state = WelcomeState(consent: false)
         if let number = options.welcomeSlide, let slide = WelcomeSlide(rawValue: number - 1) { state.show(slide) }
         let welcome = WelcomeWindowController(
