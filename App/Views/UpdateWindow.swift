@@ -129,19 +129,16 @@ struct UpdateWindow: View {
         switch updates.stage {
         case .offer:
             HStack(spacing: Tokens.spaceS) {
-                Button(Copy.updateSkip) {
+                button(Copy.updateSkip) {
                     updates.skip()
                     close()
                 }
-                .stelixGlassButton()
                 Spacer(minLength: Tokens.spaceS)
-                Button(Copy.updateLater) {
+                button(Copy.updateLater) {
                     updates.later()
                     close()
                 }
-                .stelixGlassButton()
-                Button(Copy.modelDownload) { updates.confirmDownload() }
-                    .stelixGlassButton(prominent: true)
+                button(Copy.modelDownload, prominent: true) { updates.confirmDownload() }
                     .keyboardShortcut(.defaultAction)
             }
         case .downloading(let fraction):
@@ -155,6 +152,11 @@ struct UpdateWindow: View {
         }
     }
 
+    private func button(_ title: String, prominent: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) { UpdateButtonLabel(title: title, prominent: prominent) }
+            .buttonStyle(.plain)
+    }
+
     private func progress(_ update: AvailableUpdate, fraction: Double) -> some View {
         VStack(alignment: .leading, spacing: Tokens.spaceS) {
             ProgressView(value: min(max(fraction, 0), 1))
@@ -164,8 +166,7 @@ struct UpdateWindow: View {
                     .font(Typography.stat)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button(Copy.modelCancel) { updates.cancelDownload() }
-                    .stelixGlassButton()
+                button(Copy.modelCancel) { updates.cancelDownload() }
             }
         }
     }
@@ -177,8 +178,7 @@ struct UpdateWindow: View {
                 .font(Typography.stat)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button(Copy.modelCancel) { updates.cancelDownload() }
-                .stelixGlassButton()
+            button(Copy.modelCancel) { updates.cancelDownload() }
         }
     }
 
@@ -200,14 +200,12 @@ struct UpdateWindow: View {
             }
             HStack(spacing: Tokens.spaceS) {
                 Spacer()
-                Button(Copy.studioShowInFinder) { NSWorkspace.shared.activateFileViewerSelecting([dmg]) }
-                    .stelixGlassButton()
+                button(Copy.studioShowInFinder) { NSWorkspace.shared.activateFileViewerSelecting([dmg]) }
                 // An AppKit action, not a Task: `NSApp.terminate` must not run inside one (StelixApp).
-                Button(Copy.updateQuitAndOpen) {
+                button(Copy.updateQuitAndOpen, prominent: true) {
                     NSWorkspace.shared.open(dmg)
                     NSApp.terminate(nil)
                 }
-                .stelixGlassButton(prominent: true)
                 .keyboardShortcut(.defaultAction)
             }
         }
@@ -222,8 +220,34 @@ struct UpdateWindow: View {
                 .font(Typography.body)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button(Copy.retry) { updates.confirmDownload() }
-                .stelixGlassButton()
+            button(Copy.retry) { updates.confirmDownload() }
         }
+    }
+}
+
+/// A glass capsule like the mode selector's, as tall; `prominent`: on the accent. Not the glass button style, and no
+/// glass on the accent in a window without the keyboard, as this one opens by itself: there both turn gray, the first a
+/// rectangle too, and the main button would look disabled.
+private struct UpdateButtonLabel: View {
+    let title: String
+    let prominent: Bool
+
+    @Environment(\.appearsActive) private var active
+
+    var body: some View {
+        if prominent, !active {
+            label.background(Color.accentColor, in: Capsule())
+        } else {
+            label.stelixGlass(in: Capsule(), tint: prominent ? .accentColor : nil)
+        }
+    }
+
+    private var label: some View {
+        Text(title)
+            .fontWeight(.medium)
+            .foregroundStyle(prominent ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+            .padding(.horizontal, Tokens.spaceL)
+            .frame(height: Tokens.buttonHeight)
+            .contentShape(Capsule())
     }
 }
