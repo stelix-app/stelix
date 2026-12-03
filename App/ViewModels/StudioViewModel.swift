@@ -552,7 +552,7 @@ import UniformTypeIdentifiers
     }
 
     /// Telemetry is turned on and off by `LiveViewModel.setPanelOpen`. Here: whether to turn it on again
-    /// when the stems arrive (the engine starts with telemetry off), and the 10 minutes after which a closed
+    /// when the stems arrive (the engine starts with telemetry off), and the 20 minutes after which a closed
     /// panel forgets the stems. Never with the panel open.
     func setPanelOpen(_ open: Bool) {
         panelOpen = open
@@ -624,7 +624,7 @@ import UniformTypeIdentifiers
             session.handleOutsideStudio(event)
             guard session.result != before else { return }
             adoptedStems(after: before)
-            // The panel may have closed with nothing to forget: now there is, and the 10 minutes start.
+            // The panel may have closed with nothing to forget: now there is, and the 20 minutes start.
             if !panelOpen {
                 expiryTask?.cancel()
                 expiry.panelClosed(at: Self.now)

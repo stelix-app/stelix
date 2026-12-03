@@ -4,16 +4,16 @@
 import Testing
 @testable import StelixCore
 
-/// The Studio forgets its stems after 10 minutes of closed panel, never with the panel open.
+/// The Studio forgets its stems after 20 minutes of closed panel, never with the panel open.
 struct StudioExpiryTests {
-    @Test func clearsTenMinutesAfterThePanelCloses() {
+    @Test func clearsTwentyMinutesAfterThePanelCloses() {
         var expiry = StudioExpiry()
         expiry.panelClosed(at: 100)
-        #expect(expiry.check(at: 100, hasStems: true, busy: false) == .wait(600))
-        #expect(expiry.check(at: 699, hasStems: true, busy: false) == .wait(1))
-        #expect(expiry.check(at: 700, hasStems: true, busy: false) == .clear)
+        #expect(expiry.check(at: 100, hasStems: true, busy: false) == .wait(1200))
+        #expect(expiry.check(at: 1299, hasStems: true, busy: false) == .wait(1))
+        #expect(expiry.check(at: 1300, hasStems: true, busy: false) == .clear)
         // Once cleared there is nothing left to wait for.
-        #expect(expiry.check(at: 800, hasStems: true, busy: false) == .stop)
+        #expect(expiry.check(at: 1400, hasStems: true, busy: false) == .stop)
     }
 
     @Test func openingThePanelStopsTheCount() {
@@ -21,20 +21,20 @@ struct StudioExpiryTests {
         expiry.panelClosed(at: 0)
         expiry.panelOpened()
         #expect(expiry.check(at: 10_000, hasStems: true, busy: false) == .stop)
-        // Closed again: ten new minutes.
+        // Closed again: twenty new minutes.
         expiry.panelClosed(at: 20_000)
-        #expect(expiry.check(at: 20_599, hasStems: true, busy: false) == .wait(1))
+        #expect(expiry.check(at: 21_199, hasStems: true, busy: false) == .wait(1))
     }
 
     /// Recording, separating, playing or saving with the panel closed: nothing is cleared, and the
-    /// ten minutes count again from when it was last seen busy.
+    /// twenty minutes count again from when it was last seen busy.
     @Test func busyPostponesAndRestartsTheCount() {
         var expiry = StudioExpiry()
         expiry.panelClosed(at: 0)
-        #expect(expiry.check(at: 600, hasStems: true, busy: true) == .wait(StudioExpiry.busyRecheck))
-        #expect(expiry.check(at: 660, hasStems: true, busy: true) == .wait(StudioExpiry.busyRecheck))
-        #expect(expiry.check(at: 720, hasStems: true, busy: false) == .wait(540))
-        #expect(expiry.check(at: 1260, hasStems: true, busy: false) == .clear)
+        #expect(expiry.check(at: 1200, hasStems: true, busy: true) == .wait(StudioExpiry.busyRecheck))
+        #expect(expiry.check(at: 1260, hasStems: true, busy: true) == .wait(StudioExpiry.busyRecheck))
+        #expect(expiry.check(at: 1320, hasStems: true, busy: false) == .wait(1140))
+        #expect(expiry.check(at: 2460, hasStems: true, busy: false) == .clear)
     }
 
     /// Without stems there is nothing to forget: no wake-ups (Original at rest).
@@ -42,7 +42,7 @@ struct StudioExpiryTests {
         var expiry = StudioExpiry()
         expiry.panelClosed(at: 0)
         #expect(expiry.check(at: 0, hasStems: false, busy: false) == .stop)
-        #expect(expiry.check(at: 700, hasStems: true, busy: false) == .stop)
+        #expect(expiry.check(at: 1300, hasStems: true, busy: false) == .stop)
     }
 
     /// A job running with no stems yet: its stems may arrive with the panel closed, the count goes on.
@@ -50,7 +50,7 @@ struct StudioExpiryTests {
         var expiry = StudioExpiry()
         expiry.panelClosed(at: 0)
         #expect(expiry.check(at: 0, hasStems: false, busy: true) == .wait(StudioExpiry.busyRecheck))
-        #expect(expiry.check(at: 60, hasStems: true, busy: false) == .wait(540))
+        #expect(expiry.check(at: 60, hasStems: true, busy: false) == .wait(1140))
     }
 
     /// What counts as running. A job or a playback counts only with the Studio engine alive: after a crash,

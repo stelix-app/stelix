@@ -21,7 +21,7 @@ public enum Command: Codable, Sendable, Equatable {
     case player(PlayerCommand)
     /// Stems the app still shows from an earlier Studio engine: into the player, paused at `position`.
     case loadStems(StemsResult, position: Double)
-    /// The Studio forgets its stems (10 minutes of closed panel): the player empties, the temporary folder too.
+    /// The Studio forgets its stems (20 minutes of closed panel): the player empties, the temporary folder too.
     case clearStudio
     /// Telemetry on only while the panel is open.
     case setTelemetry(Bool)

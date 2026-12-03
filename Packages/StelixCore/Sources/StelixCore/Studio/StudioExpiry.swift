@@ -6,8 +6,8 @@
 /// outside, and every `check` says when to look again, so the app sleeps between two looks and does not
 /// wake at all when there are no stems (Original at rest).
 public struct StudioExpiry: Sendable, Equatable {
-    /// 10 minutes.
-    public static let delay = 600.0
+    /// 20 minutes.
+    public static let delay = 1200.0
     /// While something runs with the panel closed, the next look: then the count restarts from there.
     public static let busyRecheck = 60.0
 

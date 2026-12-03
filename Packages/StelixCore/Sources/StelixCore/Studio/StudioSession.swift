@@ -249,7 +249,7 @@ public struct StudioSession: Sendable, Equatable {
         return clickSoundCommands()
     }
 
-    /// The stems are gone (10 minutes of closed panel, or their files): as at the start, with the user's sounds.
+    /// The stems are gone (20 minutes of closed panel, or their files): as at the start, with the user's sounds.
     @discardableResult
     public mutating func forgetStems() -> [Command] {
         var fresh = StudioSession()
