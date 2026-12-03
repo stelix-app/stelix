@@ -127,6 +127,9 @@ public struct ClickMeter: Codable, Sendable, Equatable, Hashable {
     /// Apple's beats and bars, as found, with the accent.
     public var isAuto: Bool { meter == nil && bpm == nil && accent }
 
+    /// Apple's meter and tempo, the accent as it is.
+    public func withAutoMeterAndTempo() -> ClickMeter { ClickMeter(accent: accent) }
+
     /// The tempo's − and +: the next whole BPM below or above `heard`, read to one decimal as the field shows it.
     public static func step(heard: Double, up: Bool) -> Double {
         let shown = (heard * 10).rounded() / 10

@@ -49,9 +49,10 @@ struct LiveView: View {
                             onVolume: { live.setVolume(stem, $0) })
                     }
                 }
-                // Seen each time the click is turned on, with the Controls open or closed; gone with it.
+                // Seen each time the click is turned on, with the Controls open or closed; gone with it. While the click
+                // gets in sync it says so instead.
                 if live.mix.controls[.click]?.enabled == true {
-                    ClickNote(text: Copy.liveClickNote)
+                    ClickNote(text: live.clickSyncing ? Copy.liveClickSyncing : Copy.liveClickNote)
                 }
                 // Directly under the last stem, the Studio's box: tempo and key where the analysis
                 // exists, the transpose everywhere, as wide as the Studio's.

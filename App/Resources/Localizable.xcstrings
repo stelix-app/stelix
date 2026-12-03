@@ -1497,6 +1497,23 @@
         }
       }
     },
+    "live.clickSyncing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "**Syncing the click…**\nOpen the Controls section to change meter and tempo."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "**Sincronizzo il click…**\nApri la sezione Controlli per modificare metro e tempo."
+          }
+        }
+      }
+    },
     "live.delay": {
       "extractionState": "manual",
       "localizations": {

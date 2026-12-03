@@ -17,9 +17,11 @@ import StelixCore
 /// nothing is analyzed; if the music did not pause meanwhile, the key comes back at once on reopening.
 ///
 /// While the click plays (`clickOn`), panel open or closed, the tempo window is analyzed every
-/// `LiveClickPlanner.hop` s from `LiveClickPlanner.minimumMusicSeconds` of music, not across a pause, and
-/// `LiveClickPlanner` turns each analysis into the clicks to play, handed to `onClicks`. A pause drops the clicks
-/// after it and starts the count again.
+/// `LiveClickPlanner.hop` s (`searchHop` while it looks for the accent on little music) from
+/// `LiveClickPlanner.minimumMusicSeconds` of music, not across a pause, and `LiveClickPlanner` turns each analysis into
+/// the clicks to play, handed to `onClicks`. A pause drops the clicks after it and starts the count again. Muted, with
+/// the panel open, the windows read for the number are kept: unmuting clicks at once. While it gets in sync
+/// `LiveClickSync` says so to the app, as `.clickSyncing`.
 ///
 /// Everything here runs on the Live `control` queue, except the analysis, which comes back to it.
 final class LiveTempo: @unchecked Sendable {
@@ -67,8 +69,12 @@ final class LiveTempo: @unchecked Sendable {
     private var sent: Double??
     private var sentKey: MusicalKey??
     private var sentClickTempo: Double??
+    private var sentClickSyncing: Bool?
+    private var clickSync = LiveClickSync()
     private var clickMeter = ClickMeter()
     private var planner: LiveClickPlanner?
+    /// `clickOn` at the last tick while running.
+    private var clickWasOn = false
 
     init(control: DispatchQueue, emit: @escaping @Sendable (Event) -> Void) {
         self.control = control
@@ -112,6 +118,7 @@ final class LiveTempo: @unchecked Sendable {
             sent = .none
             sentKey = .none
             sentClickTempo = .none
+            sentClickSyncing = nil
             follower.reset()
             if panelOpen, let key = keyFollower.key { sendKey(key) }
         }
@@ -125,8 +132,24 @@ final class LiveTempo: @unchecked Sendable {
             let pauseStart = pipeline.ring.writtenFrames - Int64((LivePauseWatch.seconds * rate).rounded())
             if let clicks = planner?.reset(pauseAt: pauseStart) { onClicks(pipeline, clicks) }
         }
+        if clickOn, !clickWasOn {
+            // Unmuted: the clicks at once from the last window heard muted, and a new one as soon as it can be.
+            clock.restartTempo()
+            if var planner = planner {
+                let clicks = planner.unmute(now: Self.heardFrame(pipeline))
+                self.planner = planner
+                onClicks(pipeline, clicks)
+                sendClickTempo(planner.bpm)
+            }
+        }
+        clickWasOn = clickOn
+        let syncing = planner?.isSyncing(now: Self.heardFrame(pipeline)) ?? false
+        sendClickSyncing(clickSync.shows(clickOn: clickOn, musicSincePause: pauseWatch.musicSincePause,
+                                         syncing: syncing, now: now))
         guard !analyzing else { return }
-        let due = clock.due(at: now, keyShown: keyFollower.key != nil, clickOn: clickOn, panelOpen: panelOpen)
+        let due = clock.due(at: now, keyShown: keyFollower.key != nil, clickOn: clickOn, panelOpen: panelOpen,
+                            searching: planner?.isSearching(music: min(Double(history.count) / rate,
+                                                                       pauseWatch.musicSincePause ?? .infinity)) ?? false)
         guard due.tempo || due.key else { return }
         guard copyNewInput(from: pipeline.ring) else { return }
 
@@ -165,17 +188,20 @@ final class LiveTempo: @unchecked Sendable {
         let generation = generation
         let keyGeneration = keyGeneration
         let clickGeneration = clickGeneration
+        // Muted, the window read for the number is kept for the unmute, if it does not reach back across a pause.
+        let hearMuted = numberDue && !clickOn && tempoMusic <= pauseWatch.musicSincePause ?? .infinity
         analysis = Task.detached(priority: .utility) { [self] in
             let found = tempoSamples.isEmpty ? nil : await TempoAnalysis.analyze(mono: tempoSamples, rate: rate, key: false)
             // Read whatever the meter: 9/8 may be set between two analyses, and it takes a few milliseconds.
-            let clickWindow = !clickDue ? nil : LiveClickPlanner.Analysis(apple: found?.beats, bars: found?.bars,
+            let clickWindow = !clickDue && !hearMuted ? nil : LiveClickPlanner.Analysis(apple: found?.beats, bars: found?.bars,
                                                                           start: windowStart, mono: tempoSamples, rate: rate)
             // The clicks as soon as the beats are there, not after the key: every moment is planned from further back.
             control.async { [self] in
                 guard generation == self.generation else { return }
                 if keyMusic == nil { analyzing = false }
-                if clickDue, clickGeneration == self.clickGeneration {
-                    plan(clickWindow)
+                if clickGeneration == self.clickGeneration {
+                    if clickDue { plan(clickWindow) }
+                    if hearMuted, let clickWindow { planner?.hear(clickWindow) }
                 }
                 if numberDue, panelShown {
                     send(follower.observe(found?.beats.flatMap { TempoMap(beats: $0).bpm(at: listening) }))
@@ -208,6 +234,7 @@ final class LiveTempo: @unchecked Sendable {
         if tellApp, case .some(.some) = sent { emit(.tempo(bpm: nil)) }
         if tellApp, case .some(.some) = sentKey { emit(.key(nil)) }
         if tellApp, case .some(.some) = sentClickTempo { emit(.clickTempo(bpm: nil)) }
+        if tellApp, sentClickSyncing == true { emit(.clickSyncing(false)) }
         halt()
         pipelineID = nil
         suspended = false
@@ -231,6 +258,7 @@ final class LiveTempo: @unchecked Sendable {
         analysis = nil
         running = false
         panelShown = false
+        clickWasOn = false
         history = []
         copiedUpTo = 0
         analyzing = false
@@ -239,6 +267,8 @@ final class LiveTempo: @unchecked Sendable {
         sent = .none
         sentKey = .none
         sentClickTempo = .none
+        sentClickSyncing = nil
+        clickSync = LiveClickSync()
         if planner != nil, let pipeline { onClicks(pipeline, []) }
         planner = nil
         pipeline = nil
@@ -262,6 +292,12 @@ final class LiveTempo: @unchecked Sendable {
         if case .some(let previous) = sentClickTempo, previous == shown { return }
         sentClickTempo = .some(shown)
         emit(.clickTempo(bpm: shown))
+    }
+
+    private func sendClickSyncing(_ syncing: Bool) {
+        guard panelShown, sentClickSyncing != syncing else { return }
+        sentClickSyncing = syncing
+        emit(.clickSyncing(syncing))
     }
 
     /// The input frame the user hears now: the newest minus the Live delay.

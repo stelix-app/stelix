@@ -69,11 +69,14 @@ import StelixCore
     private(set) var tempo: Double?
     /// The tempo the click follows, in the meter's beat, from the engine (panel open, click on); `nil` without.
     private(set) var clickTempo: Double?
+    /// The click is getting in sync, from the engine (panel open, click on).
+    private(set) var clickSyncing = false
     /// The key of what plays, from the engine (macOS 27, panel open); `nil` on silence.
     private(set) var key: MusicalKey?
     /// Back to 0 with every new engine: leaving the Live and coming back starts at 0.
     private(set) var transpose: Transpose = .off
-    /// The Live click's meter, tempo and accent, kept across launches; the accent on at first, as in the Studio.
+    /// The Live click's meter, tempo and accent. The accent is kept across launches, on at first, as in the Studio; the
+    /// meter and the tempo are Auto each time Live starts.
     private(set) var clickMeter: ClickMeter {
         didSet {
             guard clickMeter != oldValue else { return }
@@ -200,11 +203,13 @@ import StelixCore
             + (transpose.isOff ? [] : [.setTranspose(semitones: transpose.semitones)])
     }
 
-    /// A new engine is about to be born: nothing the old one said is valid anymore. Live starts with the click off and
-    /// the Controls box closed: opened by hand, it stays as it was left until Live ends, by choice or for silence.
+    /// A new engine is about to be born: nothing the old one said is valid anymore. Live starts with the click off, its
+    /// meter and tempo on Auto and the Controls box closed: opened by hand, it stays as it was left until Live ends, by
+    /// choice or for silence.
     func resetForNewEngine() {
         defaults.set(false, forKey: ControlsState.liveKey)
         mix = mix.withClickOff()
+        clickMeter = clickMeter.withAutoMeterAndTempo()
         soloMemory.forget()
         phase = nil
         stats = nil
@@ -213,6 +218,7 @@ import StelixCore
         measurement = nil
         tempo = nil
         clickTempo = nil
+        clickSyncing = false
         key = nil
         transpose = .off
     }
@@ -225,6 +231,7 @@ import StelixCore
         if !open {
             tempo = nil
             clickTempo = nil
+            clickSyncing = false
             key = nil
         }
         controller?.send(.setTelemetry(open))
@@ -251,6 +258,8 @@ import StelixCore
             tempo = bpm
         case .clickTempo(let bpm):
             clickTempo = bpm
+        case .clickSyncing(let syncing):
+            clickSyncing = syncing
         case .key(let value):
             key = value
         case .failure(let failure):

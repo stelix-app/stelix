@@ -81,6 +81,29 @@ struct LiveClickClockTests {
         #expect(Self.dues(clickOn: true, panelOpen: true).key == [0, 2, 4, 6, 8])
     }
 
+    /// While the click looks for the accent it analyzes every second, never without the click.
+    @Test func theClickAnalyzesEverySecondWhileItSearches() {
+        var clock = LiveAnalysisClock()
+        var tempo: [Double] = []
+        for tick in 0...60 {
+            let now = Double(tick) * 0.05
+            if clock.due(at: now, keyShown: true, clickOn: true, searching: true).tempo { tempo.append((now * 100).rounded() / 100) }
+        }
+        #expect(tempo == [0, 1, 2, 3])
+        clock = LiveAnalysisClock()
+        #expect(clock.due(at: 0, keyShown: true, searching: true).tempo)
+        #expect(!clock.due(at: 3.9, keyShown: true, searching: true).tempo)
+    }
+
+    /// The click unmuted: the next analysis is due at once.
+    @Test func restartingTheTempoMakesItDueAtOnce() {
+        var clock = LiveAnalysisClock()
+        _ = clock.due(at: 0, keyShown: true)
+        clock.restartTempo()
+        #expect(clock.due(at: 0.05, keyShown: true, clickOn: true).tempo)
+        #expect(!clock.due(at: 0.1, keyShown: true, clickOn: true).tempo)
+    }
+
     /// The click turned on between two analyses: the next comes 2 s after the last, not 4.
     @Test func turningTheClickOnShortensTheNextWait() {
         var clock = LiveAnalysisClock()

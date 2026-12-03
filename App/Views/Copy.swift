@@ -146,6 +146,11 @@ enum Copy {
         AttributedString(localized: "live.clickNote",
                          defaultValue: "Best for songs with a steady tempo. **More accurate in Studio.**\nOpen the Controls section to change meter and tempo.")
     }
+    /// In its place while the click gets in sync, the first sentence bold, the second on its own line.
+    static var liveClickSyncing: AttributedString {
+        AttributedString(localized: "live.clickSyncing",
+                         defaultValue: "**Syncing the click…**\nOpen the Controls section to change meter and tempo.")
+    }
 
     /// Under the Studio's click row while the click is on.
     static var studioClickNote: AttributedString {

@@ -89,11 +89,22 @@ struct ClickNote: View {
             Image(systemName: "info.circle")
                 .foregroundStyle(Stem.click.color)
                 .accessibilityHidden(true)
-            Text(text)
+            Text(Self.weighted(text))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .font(.caption)
         .transaction { $0.animation = nil }
+    }
+
+    /// At the size of a caption the system's bold is hardly heavier than the rest: the bold sentences take a weight
+    /// of their own.
+    private static func weighted(_ text: AttributedString) -> AttributedString {
+        var out = text
+        for run in text.runs where run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true {
+            out[run.range].inlinePresentationIntent = nil
+            out[run.range].font = .caption.weight(.heavy)
+        }
+        return out
     }
 }
 

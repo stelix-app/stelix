@@ -65,6 +65,8 @@ struct LineCodecTests {
         .tempo(bpm: nil),
         .clickTempo(bpm: 49.4),
         .clickTempo(bpm: nil),
+        .clickSyncing(true),
+        .clickSyncing(false),
         .key(MusicalKey(pitchClass: 9, mode: .minor)),
         .key(nil),
         .player(position: 1.5, duration: 10, playing: true),

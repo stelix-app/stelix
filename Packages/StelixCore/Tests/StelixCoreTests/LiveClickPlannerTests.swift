@@ -129,8 +129,8 @@ struct LiveClickPlannerTests {
         #expect(Set(zip(accents, accents.dropFirst()).map { (($1 - $0) * 1000).rounded() }) == [2000])
     }
 
-    /// One window that hears the bar elsewhere does not move the 1; a run of them does, after a few.
-    @Test func theAccentMovesOnlyWhenTheVotesOutweighTheMemory() {
+    /// One window that hears the bar elsewhere does not move the 1.
+    @Test func oneWindowDoesNotMoveTheAccent() {
         var planner = LiveClickPlanner(rate: Self.rate)
         func accentsBetween(_ clicks: [Click], _ from: Double, _ to: Double) -> [Double] {
             clicks.filter { $0.accent && Double($0.frame) / Self.rate >= from && Double($0.frame) / Self.rate < to }
@@ -140,15 +140,259 @@ struct LiveClickPlannerTests {
             Self.steady(period: 0.5, end: t, barOffset: t == 24 ? 2 : 0)
         }
         #expect(Set(accentsBetween(once, 10, 40).map { ($0 * 100).rounded() }) == [0])
+    }
 
-        planner = LiveClickPlanner(rate: Self.rate)
-        let moved = Self.drive(&planner, from: 6, to: 70) { t in
-            Self.steady(period: 0.5, end: t, barOffset: t >= 30 ? 2 : 0)
+    private static func seconds(_ clicks: [Click]) -> [Double] { clicks.map { Double($0.frame) / rate } }
+    private static func accents(_ clicks: [Click]) -> [Double] { seconds(clicks.filter(\.accent)) }
+    private static func isWhole(_ value: Double) -> Bool { abs(value - value.rounded()) < 1e-3 }
+
+    /// The clicks start with the first reading, the accent with the third in a row that puts the first beat in the same
+    /// place.
+    @Test func theAccentWaitsForThreeReadingsThatAgree() {
+        var planner = LiveClickPlanner(rate: Self.rate)
+        for end in [6.0, 8.0] {
+            let clicks = planner.plan(Self.steady(period: 0.5, end: end), now: Self.frame(end - 0.6))
+            #expect(!clicks.isEmpty && !clicks.contains { $0.accent }, "\(end)")
         }
-        // Eleven votes for the old place (8 to 28 s), fading by half every ten: the seventh new one, at 42 s,
-        // outscores them by 1.1 times. Heard 0.6 s later.
-        #expect(Set(accentsBetween(moved, 10, 41.4).map { ($0 * 100).rounded() }) == [0])
-        #expect(Set(accentsBetween(moved, 41.4, 70).map { ($0 * 100).rounded() }) == [100])
+        let third = planner.plan(Self.steady(period: 0.5, end: 10), now: Self.frame(9.4))
+        #expect(!Self.accents(third).isEmpty)
+        #expect(Self.accents(third).allSatisfy { Self.isWhole($0 / 2) })
+    }
+
+    /// Readings that keep disagreeing give clicks without accent; the first three in a row that agree give it, and the
+    /// place is theirs.
+    @Test func readingsThatDisagreeGiveNoAccent() {
+        var planner = LiveClickPlanner(rate: Self.rate)
+        let clicks = Self.drive(&planner, from: 6, to: 40) { t in
+            Self.steady(period: 0.5, end: t, barOffset: t >= 24 ? 2 : Int(t / 2) % 2 == 0 ? 0 : 2)
+        }
+        #expect(Self.accents(clicks).allSatisfy { $0 > 24 })
+        #expect(!Self.accents(clicks).isEmpty)
+        #expect(Self.accents(clicks).allSatisfy { Self.isWhole(($0 - 1) / 2) })
+    }
+
+    /// Once sure the accent plays on: readings that disagree, or hear another level, never take it away.
+    @Test(arguments: [0.25, 1.0 / 3, 0.5, 1.0, 1.5])
+    func aSureAccentIsNeverTakenAway(_ other: Double) {
+        var planner = LiveClickPlanner(rate: Self.rate)
+        let clicks = Self.drive(&planner, from: 6, to: 60) { t in
+            t == 24 || t == 26 || t == 40 ? Self.steady(period: other, end: t, barOffset: t == 24 ? 1 : 2)
+                : Self.steady(period: 0.5, end: t)
+        }
+        let accents = Self.accents(clicks).filter { $0 > 12 }
+        #expect(Set(zip(accents, accents.dropFirst()).map { (($1 - $0) * 1000).rounded() }) == [2000])
+        #expect(accents.allSatisfy { Self.isWhole($0 / 2) })
+    }
+
+    /// A window with no beats in it stops the clicks until the next; the accent is there with them.
+    @Test func aWindowWithoutBeatsDoesNotTakeTheSureAccent() {
+        var planner = LiveClickPlanner(rate: Self.rate)
+        let clicks = Self.drive(&planner, from: 6, to: 40) { $0 == 24 ? nil : Self.steady(period: 0.5, end: $0) }
+        let accents = Self.accents(clicks)
+        #expect(accents.allSatisfy { Self.isWhole($0 / 2) })
+        // Planned again from 25.4 s on: the first bar there is 26 s.
+        #expect(accents.contains { abs($0 - 26) < 1e-3 } && accents.contains { abs($0 - 28) < 1e-3 })
+    }
+
+    /// Another place for the first beat three readings in a row moves it, however many votes the old one has.
+    @Test func threeReadingsElsewhereMoveTheAccent() {
+        var planner = LiveClickPlanner(rate: Self.rate)
+        let clicks = Self.drive(&planner, from: 6, to: 140) { t in
+            Self.steady(period: 0.5, end: t, barOffset: t >= 120 ? 2 : 0)
+        }
+        // The third reads 124 s: heard 0.6 s before its end.
+        #expect(Self.accents(clicks).filter { $0 > 12 && $0 < 123.4 }.allSatisfy { Self.isWhole($0 / 2) })
+        let moved = Self.accents(clicks).filter { $0 > 123.5 }
+        #expect(moved.count > 5 && moved.allSatisfy { Self.isWhole(($0 - 1) / 2) })
+    }
+
+    /// A typed meter keeps its own memory of the votes.
+    @Test func aTypedMeterStillMovesByVotes() {
+        var planner = LiveClickPlanner(rate: Self.rate, meter: ClickMeter(meter: Meter(beats: 4, unit: 4)))
+        let clicks = Self.drive(&planner, from: 6, to: 130) { t in
+            Self.steady(period: 0.5, end: t, barOffset: t >= 120 ? 2 : 0)
+        }
+        #expect(Self.accents(clicks).allSatisfy { Self.isWhole($0 / 2) })
+    }
+
+    /// Typed meters and tempos have their accent from the first reading, as before.
+    @Test(arguments: [ClickMeter(meter: Meter(beats: 4, unit: 4)), ClickMeter(bpm: 120)])
+    func aTypedMeterHasItsAccentAtOnce(_ meter: ClickMeter) {
+        var planner = LiveClickPlanner(rate: Self.rate, meter: meter)
+        #expect(planner.plan(Self.steady(period: 0.5, end: 6), now: Self.frame(5.4)).contains { $0.accent })
+        #expect(!planner.isSearching(music: 5))
+    }
+
+    /// While the accent is not sure and little music was heard, more readings help; not on more music, whatever was
+    /// found in it, nor with the accent off.
+    @Test func itSearchesUntilTheAccentIsSureOrThereIsMoreMusic() {
+        var planner = LiveClickPlanner(rate: Self.rate)
+        #expect(planner.isSearching(music: 0) && planner.isSearching(music: 9.9) && !planner.isSearching(music: 10))
+        _ = planner.plan(nil, now: Self.frame(20))
+        #expect(!planner.isSearching(music: 20))
+        _ = planner.plan(Self.steady(period: 0.5, end: 25, musicStart: 20), now: Self.frame(24.4))
+        #expect(planner.isSearching(music: 5))
+        _ = planner.plan(Self.steady(period: 0.5, end: 26, musicStart: 20), now: Self.frame(25.4))
+        #expect(planner.isSearching(music: 6))
+        _ = planner.plan(Self.steady(period: 0.5, end: 27, musicStart: 20), now: Self.frame(26.4))
+        #expect(!planner.isSearching(music: 7))
+        planner.reset(pauseAt: Self.frame(28))
+        #expect(planner.isSearching(music: 1))
+        _ = planner.setMeter(ClickMeter(accent: false), now: Self.frame(29))
+        #expect(!planner.isSearching(music: 1))
+    }
+
+    /// The click gets in sync, whatever the music heard, until the accent is sure: then only after a pause, or with the
+    /// click muted past what was planned.
+    @Test func itIsSyncingUntilTheAccentIsSure() {
+        var planner = LiveClickPlanner(rate: Self.rate)
+        #expect(planner.isSyncing(now: Self.frame(1)))
+        for end in [36.0, 38.0] {
+            _ = planner.plan(Self.steady(period: 0.5, end: end), now: Self.frame(end - 0.6))
+            #expect(planner.isSyncing(now: Self.frame(end)), "\(end)")
+        }
+        _ = planner.plan(Self.steady(period: 0.5, end: 40), now: Self.frame(39.4))
+        #expect(!planner.isSyncing(now: Self.frame(39.5)))
+        // Planned up to 43.4 s: muted for longer, what comes may be another song.
+        #expect(!planner.isSyncing(now: Self.frame(43)))
+        #expect(planner.isSyncing(now: Self.frame(44)))
+        planner.reset(pauseAt: Self.frame(40))
+        #expect(planner.isSyncing(now: Self.frame(40.5)))
+    }
+
+    /// A window that hears the bars elsewhere, its beats on the clicks, moves the accent: the click is still in sync.
+    @Test func anAccentThatMovesIsStillInSync() {
+        var planner = LiveClickPlanner(rate: Self.rate)
+        var syncing: [Double] = []
+        var accents: [Double] = []
+        for end in stride(from: 6.0, through: 60, by: 2) {
+            let now = Self.frame(end - 0.6)
+            let clicks = planner.plan(Self.steady(period: 0.5, end: end, barOffset: end >= 40 ? 2 : 0), now: now)
+            if end > 10, planner.isSyncing(now: now) { syncing.append(end) }
+            accents = Self.accents(clicks)
+        }
+        // It did move.
+        #expect(!accents.isEmpty && accents.allSatisfy { Self.isWhole(($0 - 1) / 2) })
+        #expect(syncing.isEmpty)
+    }
+
+    /// The windows in which the click is syncing, every 2 s from 6 to 60 s, after the start.
+    private static func syncingWindows(_ meter: ClickMeter, _ analysis: (Double) -> LiveClickPlanner.Analysis?) -> [Double] {
+        var planner = LiveClickPlanner(rate: rate, meter: meter)
+        var syncing: [Double] = []
+        for end in stride(from: 6.0, through: 60, by: 2) {
+            _ = planner.plan(analysis(end), now: frame(end - 0.6))
+            if end > 10, planner.isSyncing(now: frame(end - 0.6)) { syncing.append(end) }
+        }
+        return syncing
+    }
+
+    /// The next song without a pause: its beats are off the clicks planned, and the click is syncing until three windows
+    /// in a row agree again.
+    @Test(arguments: [ClickMeter(), ClickMeter(accent: false)])
+    func beatsOffTheClicksAreSynced(_ meter: ClickMeter) {
+        let syncing = Self.syncingWindows(meter) { end in
+            Self.steady(period: 0.5, first: end >= 40 ? 0.2 : 0, end: end)
+        }
+        #expect(syncing == [40, 42, 44])
+    }
+
+    /// A typed meter's clicks move by one step in a window: still off in the second.
+    @Test func beatsOffTheClicksOfATypedMeterAreSynced() {
+        let syncing = Self.syncingWindows(ClickMeter(meter: Meter(beats: 4, unit: 4))) { end in
+            Self.steady(period: 0.5, first: end >= 40 ? 0.2 : 0, end: end)
+        }
+        #expect(syncing == [40, 42, 44, 46])
+    }
+
+    /// A window's beats within what one click may move are the same song.
+    @Test func beatsNearTheClicksAreInSync() {
+        #expect(Self.syncingWindows(ClickMeter()) { end in
+            Self.steady(period: 0.5, first: end == 40 ? 0.06 : 0, end: end)
+        }.isEmpty)
+    }
+
+    /// Syncing again does not take the accent away.
+    @Test func syncingAgainKeepsTheAccent() {
+        var planner = LiveClickPlanner(rate: Self.rate)
+        for end in stride(from: 6.0, through: 40, by: 2) {
+            let clicks = planner.plan(Self.steady(period: 0.5, first: end >= 40 ? 0.2 : 0, end: end), now: Self.frame(end - 0.6))
+            if end == 40 { #expect(!Self.accents(clicks).isEmpty) }
+        }
+    }
+
+    /// A typed tempo does not follow the song: nothing to sync again.
+    @Test func aTypedTempoIsNotSyncedAgain() {
+        #expect(Self.syncingWindows(ClickMeter(bpm: 120)) { end in
+            Self.steady(period: 0.5, first: end >= 40 ? 0.2 : 0, end: end)
+        }.isEmpty)
+    }
+
+    /// A typed meter or tempo syncs too, accented from the start: until three windows in a row put the bar in the same
+    /// place, or, where Apple's bars do not place it, until the third.
+    @Test(arguments: [ClickMeter(meter: Meter(beats: 4, unit: 4)), ClickMeter(bpm: 120),
+                      ClickMeter(meter: Meter(beats: 6, unit: 8)), ClickMeter(meter: Meter(beats: 5, unit: 4)),
+                      ClickMeter(meter: Meter(beats: 4, unit: 4), accent: false)])
+    func aTypedMeterSyncsToo(_ meter: ClickMeter) {
+        var planner = LiveClickPlanner(rate: Self.rate, meter: meter)
+        #expect(planner.isSyncing(now: 0))
+        for end in [6.0, 8.0] {
+            _ = planner.plan(Self.steady(period: 0.5, end: end), now: Self.frame(end - 0.6))
+            #expect(planner.isSyncing(now: Self.frame(end)), "\(end)")
+        }
+        _ = planner.plan(Self.steady(period: 0.5, end: 10), now: Self.frame(9.4))
+        #expect(!planner.isSyncing(now: Self.frame(9.5)))
+    }
+
+    /// Another meter syncs again.
+    @Test func anotherMeterSyncsAgain() {
+        var planner = LiveClickPlanner(rate: Self.rate)
+        for end in [6.0, 8, 10] { _ = planner.plan(Self.steady(period: 0.5, end: end), now: Self.frame(end - 0.6)) }
+        _ = planner.setMeter(ClickMeter(meter: Meter(beats: 3, unit: 4)), now: Self.frame(9.5))
+        #expect(planner.isSyncing(now: Self.frame(9.5)))
+    }
+
+    /// With the accent off the bars are counted all the same: syncing until sure, and turned on it plays at once.
+    @Test func withTheAccentOffItSyncsAllTheSame() {
+        var planner = LiveClickPlanner(rate: Self.rate, meter: ClickMeter(accent: false))
+        #expect(planner.isSyncing(now: 0))
+        for end in [6.0, 8.0] {
+            _ = planner.plan(Self.steady(period: 0.5, end: end), now: Self.frame(end - 0.6))
+            #expect(planner.isSyncing(now: Self.frame(end)), "\(end)")
+        }
+        #expect(!planner.plan(Self.steady(period: 0.5, end: 10), now: Self.frame(9.4)).contains { $0.accent })
+        #expect(!planner.isSyncing(now: Self.frame(9.5)))
+        #expect(planner.setMeter(ClickMeter(), now: Self.frame(9.5)).contains { $0.accent })
+        #expect(!planner.isSyncing(now: Self.frame(9.5)))
+    }
+
+    /// The click muted, the windows are read for the tempo all the same: on unmuting the clicks come at once from the
+    /// last, and that reading counts towards the accent.
+    @Test func unmutingClicksAtOnceFromTheLastWindow() {
+        var planner = LiveClickPlanner(rate: Self.rate)
+        planner.hear(Self.steady(period: 0.5, end: 40))
+        #expect(planner.clicks.isEmpty)
+        let now = Self.frame(42)
+        let clicks = planner.unmute(now: now)
+        #expect(!clicks.isEmpty && clicks.allSatisfy { $0.frame >= now } && !clicks.contains { $0.accent })
+        #expect(Self.seconds(clicks).allSatisfy { Self.isWhole($0 / 0.5) })
+        #expect(!planner.plan(Self.steady(period: 0.5, end: 43), now: Self.frame(42.4)).contains { $0.accent })
+        let next = planner.plan(Self.steady(period: 0.5, end: 45), now: Self.frame(44.4))
+        #expect(!Self.accents(next).isEmpty && Self.accents(next).allSatisfy { Self.isWhole($0 / 2) })
+    }
+
+    /// Not from a window that is old, from the song before a pause, or older than what is planned.
+    @Test func unmutingTakesNothingOld() {
+        var planner = LiveClickPlanner(rate: Self.rate)
+        #expect(planner.unmute(now: Self.frame(10)).isEmpty)
+        planner.hear(Self.steady(period: 0.5, end: 40))
+        #expect(planner.unmute(now: Self.frame(47)).isEmpty)
+        planner.hear(Self.steady(period: 0.5, end: 50))
+        planner.reset(pauseAt: Self.frame(50.5))
+        #expect(planner.unmute(now: Self.frame(51)).isEmpty)
+        planner.hear(Self.steady(period: 0.5, end: 70))
+        let planned = planner.plan(Self.steady(period: 0.5, first: 0.1, end: 72), now: Self.frame(71.4))
+        #expect(planner.unmute(now: Self.frame(71.4)) == planned)
     }
 
     @Test func aPauseDropsTheClicksAfterItAndStartsTheCountAgain() {
@@ -166,7 +410,11 @@ struct LiveClickPlannerTests {
                                 now: Self.frame(26.8))
         #expect(next.first.map { Double($0.frame) / Self.rate } == 27.0)
         #expect(Set(Self.gaps(next).map { ($0 * 1000).rounded() }) == [400])
-        let accents = next.filter(\.accent).map { ((Double($0.frame) / Self.rate - 23) / 0.4).rounded() }
+        #expect(!next.contains { $0.accent })
+        _ = planner.plan(Self.steady(period: 0.4, first: 23, end: 27.9, musicStart: 23, perBar: 3), now: Self.frame(27.3))
+        let sure = planner.plan(Self.steady(period: 0.4, first: 23, end: 28.4, musicStart: 23, perBar: 3),
+                                now: Self.frame(27.8))
+        let accents = sure.filter(\.accent).map { ((Double($0.frame) / Self.rate - 23) / 0.4).rounded() }
         #expect(!accents.isEmpty && accents.allSatisfy { Int($0) % 3 == 0 })
     }
 
@@ -184,6 +432,7 @@ struct LiveClickPlannerTests {
 
     @Test func withoutTheAccentTheSameClicksAllAlike() {
         var planner = LiveClickPlanner(rate: Self.rate)
+        for end in [6.0, 8.0] { _ = planner.plan(Self.steady(period: 0.5, end: end), now: Self.frame(end - 0.6)) }
         let with = planner.plan(Self.steady(period: 0.5, end: 10), now: Self.frame(9.4))
         #expect(with.contains { $0.accent })
         let without = planner.setMeter(ClickMeter(accent: false), now: Self.frame(9.4))

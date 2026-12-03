@@ -19,7 +19,12 @@ import Foundation
 ///   period, so a new window never gives a fast click or a stop;
 /// - **the count goes on**: every beat heard counts one, and the first of a bar is where the count says, not where
 ///   each window puts it. Each window votes where its last bar falls in the count; the votes fade with a half life of
-///   `accentHalfLife` windows, and the first beat moves when another place outscores it by `accentLead` times.
+///   `accentHalfLife` windows, and the first beat moves when another place outscores it by `accentLead` times, or, in
+///   Auto, when `accentReadings` windows in a row vote for it (the next song follows without a pause);
+/// - **the accent waits until it is sure**: in Auto the clicks start with the first window, all alike, and the first
+///   beat is accented once `accentReadings` windows in a row put it in the same place; from then on it is never taken away.
+///   With any meter the click is in sync (`isSyncing`) after as many windows that agree, and out of it again when the
+///   beats of a window are off the clicks planned before it (the next song follows without a pause).
 ///
 /// A typed meter or tempo clicks the meter's units (the eighths in 6/8), walking from the last one heard and snapping,
 /// within `glide` of a unit, to the window's beats and their halves and thirds, the first of a bar placed by the same
@@ -103,6 +108,14 @@ public struct LiveClickPlanner: Sendable {
     static let glideMemory = 2.0
     static let accentHalfLife = 10.0
     static let accentLead = 1.1
+    static let accentReadings = 3
+    /// The clicks planned before a window are compared with its last beats, this many periods.
+    static let comparedPeriods = 4.0
+    /// Seconds between two analyses while the accent is looked for, on less than `searchSeconds` of music.
+    public static let searchHop = 1.0
+    static let searchSeconds = 10.0
+    /// A window heard muted older than this says nothing to unmute from: the tempo's hop, and a second for the analysis.
+    static let mutedSeconds = LiveTempoWindow.hop + 1
     /// Above this many beats a minute, a window's bar of 4 beats is one bar of 6/8 (two of 3/8) rather than two.
     static let dottedEighthAboveBPM = 85.0
     /// The place of a 9/8 bar over several of Apple's follows the last windows alone, so a held beat, or a click lost
@@ -133,6 +146,16 @@ public struct LiveClickPlanner: Sendable {
     // What was heard: the last beat and the count there.
     private var heard: Entry?
     private var scores: [(place: Int, score: Double)] = []
+    /// The place of the last windows' votes in a row, and how many; the accent is sure from `accentReadings` on.
+    private var run: (place: Int, count: Int)?
+    private var accentSure = false
+    /// The place of the last windows in a row that agree, and how many: in sync from `accentReadings` on.
+    private var agreement: (place: Int, count: Int)?
+    private var synced = false
+    /// In sync at least once since the start, a pause or another meter: until then nothing is out of it again.
+    private var wasSynced = false
+    /// The last window heard with the click muted.
+    private var muted: Analysis?
     /// The votes for where Apple's bars fall in the count of a 9/8 bar that is several of them.
     private var groupScores: [(place: Int, score: Double)] = []
     private var level: Double?
@@ -149,6 +172,8 @@ public struct LiveClickPlanner: Sendable {
     private var recent: [Analysis] = []
 
     private var planned: [Entry] = []
+    /// What was planned before this analysis.
+    private var previous: [Entry] = []
     private var plannedManual = false
     private var horizonEnd = 0.0
 
@@ -163,10 +188,14 @@ public struct LiveClickPlanner: Sendable {
     public mutating func plan(_ analysis: Analysis?, now: Int64) -> [Click] {
         let now = Double(now)
         commit(upTo: now)
+        previous = planned
         planned = []
         clicks = []
         // No analysis for a while (the click was off): what comes may be another song.
-        if now >= horizonEnd { recent = [] }
+        if now >= horizonEnd {
+            recent = []
+            forgetVotes()
+        }
         horizonEnd = now + Self.horizonSeconds * rate
         lastAnalysis = analysis
         if let analysis {
@@ -202,10 +231,11 @@ public struct LiveClickPlanner: Sendable {
             return clicks
         }
         planned = []
+        previous = []
         clicks = []
         units = nil
         heard = nil
-        scores = []
+        forgetVotes()
         groupScores = []
         level = nil
         unit = nil
@@ -228,9 +258,11 @@ public struct LiveClickPlanner: Sendable {
     public mutating func reset(pauseAt frame: Int64) -> [Click] {
         clicks.removeAll { $0.frame >= frame }
         planned = []
+        previous = []
         heard = nil
         units = nil
-        scores = []
+        forgetVotes()
+        muted = nil
         groupScores = []
         level = nil
         pending = 0
@@ -243,7 +275,60 @@ public struct LiveClickPlanner: Sendable {
         return clicks
     }
 
+    /// Whether more readings would tell the accent sooner: in Auto with the accent on, not sure of it yet, and on little
+    /// music (`music` seconds: reading a longer window costs more and says little more).
+    public func isSearching(music: Double) -> Bool {
+        meter.accent && !Self.countsUnits(meter) && !accentSure && music < Self.searchSeconds
+    }
+
+    /// Whether the click is getting in sync with the music while the user hears input frame `now`: too few windows agree
+    /// yet, the last ones were off the clicks planned, or the click was muted past what was planned.
+    public func isSyncing(now: Int64) -> Bool { !synced || Double(now) >= horizonEnd }
+
+    /// An analysis made with the click muted (the tempo is read all the same): kept for `unmute`.
+    public mutating func hear(_ analysis: Analysis) { muted = analysis }
+
+    /// The click unmuted while the user hears input frame `now`: the clicks at once from the last window heard muted, if
+    /// it is recent; the first beat is looked for again. Otherwise the clicks already planned.
+    public mutating func unmute(now: Int64) -> [Click] {
+        defer { muted = nil }
+        guard let muted, Double(now) - muted.end <= Self.mutedSeconds * rate,
+              muted.end > lastAnalysis?.end ?? -.infinity else {
+            clicks.removeAll { $0.frame < now }
+            return clicks
+        }
+        return plan(muted, now: now)
+    }
+
     // MARK: - Planning
+
+    private mutating func forgetVotes() {
+        scores = []
+        run = nil
+        accentSure = false
+        loseSync()
+        wasSynced = false
+    }
+
+    private mutating func loseSync() {
+        agreement = nil
+        synced = false
+    }
+
+    private mutating func agree(on place: Int) {
+        agreement = (place, agreement?.place == place ? agreement!.count + 1 : 1)
+        guard agreement!.count >= Self.accentReadings else { return }
+        synced = true
+        wasSynced = true
+    }
+
+    /// Whether the clicks planned before this window are off its `grid` of `period`, by more than one click may move.
+    private func isOffClicks(_ grid: [Double], period: Double) -> Bool {
+        guard wasSynced, let last = grid.last else { return false }
+        let distances = previous.filter { $0.time >= last - Self.comparedPeriods * period && $0.time <= last + 0.5 * period }
+            .compactMap { entry in Self.nearest(entry.time, in: grid).map { abs($0 - entry.time) } }
+        return !distances.isEmpty && Self.median(distances) > Self.glide * period
+    }
 
     /// The beats of the plan heard by `now` become the count.
     private mutating func commit(upTo now: Double) {
@@ -265,6 +350,8 @@ public struct LiveClickPlanner: Sendable {
             next += period
         }
         let onWindow = beats.filter { $0 <= analysis.end }
+        let offClicks = isOffClicks(onWindow, period: period)
+        var place: Int?
 
         if let level, let last = heard?.time, last > now - Self.levelMemory * level {
             let ratio = period / level
@@ -289,6 +376,8 @@ public struct LiveClickPlanner: Sendable {
             // Nothing was played in between (the click was off): the count starts again from this window's bars.
             heard = nil
             scores = []
+            run = nil
+            agreement = nil
         }
 
         let bars = analysis.bars.filter { $0 >= start && $0 <= analysis.end }
@@ -297,7 +386,13 @@ public struct LiveClickPlanner: Sendable {
         if let bar = bars.last, var heard, barBeats > 0 {
             // This window's vote: the count at its last bar, counted on from the last beat heard.
             let ahead = Int(((bar - heard.time) / period).rounded())
-            vote(Self.modulo(heard.count + ahead, barBeats), into: &heard)
+            let voted = Self.modulo(heard.count + ahead, barBeats)
+            vote(voted, into: &heard)
+            place = voted
+            if let run, run.count >= Self.accentReadings, heard.phase != run.place {
+                heard.phase = run.place
+                scores = [(run.place, Double(run.count))]
+            }
             heard.beatsPerBar = barBeats
             self.heard = heard
         }
@@ -338,6 +433,15 @@ public struct LiveClickPlanner: Sendable {
                 if beat <= time + 0.5 * step { break }
             }
         }
+        // The first window places the first beat itself: that is its vote.
+        if heard == nil || scores.isEmpty, let phase = current?.phase {
+            scores = []
+            run = nil
+            agreement = nil
+            cast(phase)
+            place = phase
+        }
+        if offClicks { loseSync() } else if let place { agree(on: place) }
     }
 
     /// With a typed meter or tempo: a unit every `60 ÷ bpm ÷ beatUnits` seconds, or the meter's unit from the window
@@ -352,6 +456,7 @@ public struct LiveClickPlanner: Sendable {
         var votes = true
         var group: Int?
         var grid: [Double]
+        var offClicks = false
         if let bpm = meter.bpm {
             step = 60 / bpm / Double(typed.beatUnits) * rate
             grid = Self.grid(window)
@@ -360,26 +465,36 @@ public struct LiveClickPlanner: Sendable {
                                         eighths: analysis.eighths) else { return }
             let before = unit
             step = holdUnit(found.unit)
+            offClicks = isOffClicks(found.grid, period: found.unit)
             if let before, abs(step / before - 1) >= Self.levelTolerance, let bar = bars.last, let last = units {
                 // Another unit: the count of the one before means nothing, the bar's first unit is the count's.
                 units = Entry(time: last.time, count: -Int(((bar - last.time) / step).rounded()), phase: 0,
                               beatsPerBar: typed.beats)
                 scores = []
                 groupScores = []
+                loseSync()
             }
             votes = found.votes
             group = found.group
             grid = found.grid
         }
         var origin: Entry
+        // Where Apple's bars do not place the first beat, or the tempo is not theirs, the count goes on from the start:
+        // always the same place.
+        let counts = meter.bpm != nil || !votes && group == nil
+        var place: Int? = counts ? 0 : nil
         if var units, units.time > now - Self.glideMemory * step {
             units.beatsPerBar = typed.beats
             if votes, let bar = bars.last {
                 let ahead = Int(((bar - units.time) / step).rounded())
-                vote(Self.modulo(units.count + ahead, typed.beats), into: &units)
+                let voted = Self.modulo(units.count + ahead, typed.beats)
+                vote(voted, into: &units)
+                if !counts { place = voted }
             } else if let group, let bar = bars.last {
                 let ahead = Int(((bar - units.time) / step).rounded())
-                voteGroup(Self.modulo(units.count + ahead, group), of: group, into: &units)
+                let voted = Self.modulo(units.count + ahead, group)
+                voteGroup(voted, of: group, into: &units)
+                place = voted
             }
             self.units = units
             origin = units
@@ -390,7 +505,10 @@ public struct LiveClickPlanner: Sendable {
             origin = Entry(time: bar - back * step, count: -Int(back), phase: 0, beatsPerBar: typed.beats)
             scores = []
             groupScores = []
+            agreement = nil
+            place = 0
         }
+        if offClicks { loseSync() } else if let place { agree(on: place) }
         bpm = 60 * rate / step / Double(typed.beatUnits)
         let times = meter.bpm != nil
             ? Self.walk(from: origin.time, period: step, snappingTo: grid, until: until)
@@ -504,7 +622,7 @@ public struct LiveClickPlanner: Sendable {
         return unit!
     }
 
-    private mutating func vote(_ place: Int, into heard: inout Entry) {
+    private mutating func cast(_ place: Int) {
         let fade = pow(0.5, 1 / Self.accentHalfLife)
         for index in scores.indices { scores[index].score *= fade }
         if let index = scores.firstIndex(where: { $0.place == place }) {
@@ -512,6 +630,12 @@ public struct LiveClickPlanner: Sendable {
         } else {
             scores.append((place, 1))
         }
+        run = (place, run?.place == place ? run!.count + 1 : 1)
+        if run!.count >= Self.accentReadings { accentSure = true }
+    }
+
+    private mutating func vote(_ place: Int, into heard: inout Entry) {
+        cast(place)
         var top = scores[0]
         for entry in scores.dropFirst() where entry.score > top.score { top = entry }
         let current = heard.phase.flatMap { phase in scores.first { $0.place == phase }?.score } ?? 0
@@ -550,7 +674,7 @@ public struct LiveClickPlanner: Sendable {
             let first = plannedManual
                 ? Self.modulo(entry.count - (entry.phase ?? 0), barBeats) == 0
                 : entry.phase.map { Self.modulo(entry.count - $0, barBeats) == 0 } ?? false
-            return Click(frame: Self.frame(entry.time), accent: meter.accent && first)
+            return Click(frame: Self.frame(entry.time), accent: meter.accent && first && (plannedManual || accentSure))
         }
     }
 

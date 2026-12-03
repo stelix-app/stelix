@@ -406,7 +406,7 @@ public struct StudioSession: Sendable, Equatable {
             if case .recording = stage { permissionSuspected = true }
         case .failure(let failure):
             handle(failure)
-        case .ready, .live, .liveStats, .levels, .measuredDelay, .tempo, .clickTempo, .key:
+        case .ready, .live, .liveStats, .levels, .measuredDelay, .tempo, .clickTempo, .clickSyncing, .key:
             break
         }
         return []

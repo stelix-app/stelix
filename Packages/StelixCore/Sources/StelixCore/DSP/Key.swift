@@ -134,7 +134,7 @@ public enum LiveKeyWindow {
 }
 
 /// When the Live tempo and key are due: the tempo every `LiveTempoWindow.hop`, or every `LiveClickPlanner.hop`
-/// while the click plays; the key every `LiveKeyWindow.hop(keyShown:)`, only with the panel open (the tempo also
+/// while the click plays (`LiveClickPlanner.searchHop` while it is `searching` for the accent); the key every `LiveKeyWindow.hop(keyShown:)`, only with the panel open (the tempo also
 /// runs with it closed, for the click). `due` marks what it returns as done.
 public struct LiveAnalysisClock: Sendable, Equatable {
     private var lastTempo = -Double.infinity
@@ -144,9 +144,12 @@ public struct LiveAnalysisClock: Sendable, Equatable {
 
     public init() {}
 
+    /// The next tempo is due at once.
+    public mutating func restartTempo() { lastTempo = -.infinity }
+
     public mutating func due(at now: Double, keyShown: Bool, clickOn: Bool = false,
-                             panelOpen: Bool = true) -> (tempo: Bool, key: Bool) {
-        let hop = clickOn ? LiveClickPlanner.hop : LiveTempoWindow.hop
+                             panelOpen: Bool = true, searching: Bool = false) -> (tempo: Bool, key: Bool) {
+        let hop = !clickOn ? LiveTempoWindow.hop : searching ? LiveClickPlanner.searchHop : LiveClickPlanner.hop
         let tempo = now - lastTempo >= hop - Self.slack
         let key = panelOpen && now - lastKey >= LiveKeyWindow.hop(keyShown: keyShown) - Self.slack
         if tempo { lastTempo = now }

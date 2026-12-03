@@ -544,4 +544,11 @@ struct LiveAutoBPMTests {
         #expect(abs(ClickTrack.autoBPM(apple: 74, meter: Meter(beats: 6, unit: 8)) - 148.0 / 3) < 1e-9)
         #expect(ClickTrack.autoBPM(apple: 120, meter: Meter(beats: 2, unit: 2)) == 60)
     }
+
+    /// The Live starts with the meter and the tempo on Auto; the accent as it was.
+    @Test(arguments: [true, false])
+    func backToAutoKeepsTheAccent(_ accent: Bool) {
+        let typed = ClickMeter(meter: Meter(beats: 7, unit: 8), bpm: 131, accent: accent)
+        #expect(typed.withAutoMeterAndTempo() == ClickMeter(accent: accent))
+    }
 }
