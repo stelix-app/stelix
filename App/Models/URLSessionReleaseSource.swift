@@ -5,8 +5,8 @@ import Foundation
 import StelixCore
 
 /// Asks GitHub for the latest release: one GET of a few KB, at most once a day or with Check Now.
-/// Nothing about the user goes with it: no identifier, no usage data, a plain User-Agent (GitHub's
-/// API asks for one). GitHub sees the IP address, as with any request; the README says so.
+/// Nothing about the user goes with it: no identifier, no usage data, no languages, a plain User-Agent
+/// (GitHub's API asks for one). GitHub sees the IP address, as with any request; the README says so.
 struct URLSessionReleaseSource: ReleaseSource {
     static let maxBytes = 1 << 20
 
@@ -18,13 +18,11 @@ struct URLSessionReleaseSource: ReleaseSource {
         guard allows(url) else {
             throw URLError(.unsupportedURL)
         }
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 20
-        configuration.httpAdditionalHeaders = [
+        let configuration = URLSessionConfiguration.plain(headers: [
             "Accept": "application/vnd.github+json",
-            "User-Agent": "Stelix",
             "X-GitHub-Api-Version": "2022-11-28",
-        ]
+        ])
+        configuration.timeoutIntervalForRequest = 20
         let session = URLSession(configuration: configuration)
         defer { session.finishTasksAndInvalidate() }
         var request = URLRequest(url: url)

@@ -30,7 +30,7 @@ struct URLSessionFetcher: ModelFetcher {
             throw ModelStoreError.write
         }
         let writer = ChunkWriter(handle: handle, expectedSize: expectedSize, allows: allows, progress: progress)
-        let session = URLSession(configuration: .ephemeral, delegate: writer, delegateQueue: nil)
+        let session = URLSession(configuration: .plain(), delegate: writer, delegateQueue: nil)
         // The session keeps its delegate until it's invalidated.
         defer { session.invalidateAndCancel() }
         var request = URLRequest(url: url)
