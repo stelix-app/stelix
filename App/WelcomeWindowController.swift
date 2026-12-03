@@ -11,13 +11,18 @@ import SwiftUI
     private let state: WelcomeState
     /// Closed, whatever closed it.
     private let onClose: () -> Void
-    /// Done, or Skip with no consent to go to, after the window is gone.
+    /// Allow (true) or No Thanks, before the window goes. Closed any other way, there is no answer: the close
+    /// button only goes to the consent first, if it has not been seen (`WelcomeState.close`).
+    private let onAnswer: (Bool) -> Void
+    /// Done, an answer to the consent, or Skip with no consent to go to, after the window is gone.
     private let onDone: () -> Void
     private var window: NSWindow?
 
-    init(state: WelcomeState, onClose: @escaping () -> Void, onDone: @escaping () -> Void) {
+    init(state: WelcomeState, onClose: @escaping () -> Void, onAnswer: @escaping (Bool) -> Void,
+         onDone: @escaping () -> Void) {
         self.state = state
         self.onClose = onClose
+        self.onAnswer = onAnswer
         self.onDone = onDone
     }
 
@@ -40,6 +45,11 @@ import SwiftUI
         onDone()
     }
 
+    /// The close button, Esc and Command-W.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        state.close()
+    }
+
     func windowWillClose(_ notification: Notification) {
         guard let window else { return }
         window.contentView = nil
@@ -55,7 +65,7 @@ import SwiftUI
             backing: .buffered,
             defer: true)
         window.holdsKeyboard = true
-        window.title = Copy.welcomeHelloTitle
+        window.title = state.slide == .consent ? Copy.welcomeConsentTitle : Copy.welcomeHelloTitle
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
@@ -69,9 +79,13 @@ import SwiftUI
         window.delegate = self
 
         let pictures = WelcomePictures(language: Bundle.main.preferredLocalizations.first)
-        let hosting = NSHostingView(rootView: WelcomeView(state: state, pictures: pictures) { [weak self] in
-            self?.finish()
-        })
+        let hosting = NSHostingView(rootView: WelcomeView(
+            state: state, pictures: pictures,
+            done: { [weak self] in self?.finish() },
+            answer: { [weak self] allowed in
+                self?.onAnswer(allowed)
+                self?.finish()
+            }))
         hosting.sizingOptions = []
         window.contentView = hosting
         window.setContentSize(WelcomeLayout.window)

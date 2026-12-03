@@ -43,6 +43,7 @@ final class RoundedClipView: NSView {
     private let models: ModelsModel
     private let clickSound: ClickSoundModel
     private let updates: UpdateCenter?
+    private let stats: StatsCenter?
     /// The app's preferences (a separate domain in `--snapshot`), also for the views' `@AppStorage`.
     private let defaults: UserDefaults
     private var panel: KeyablePanel?
@@ -69,10 +70,12 @@ final class RoundedClipView: NSView {
     var plainBackground = false
 
     init(controller: ModeController, live: LiveViewModel, studio: StudioViewModel, settings: SettingsModel,
-         models: ModelsModel, clickSound: ClickSoundModel, updates: UpdateCenter?, defaults: UserDefaults) {
+         models: ModelsModel, clickSound: ClickSoundModel, updates: UpdateCenter?, stats: StatsCenter?,
+         defaults: UserDefaults) {
         self.defaults = defaults
         self.controller = controller
         self.updates = updates
+        self.stats = stats
         self.live = live
         self.studio = studio
         self.settings = settings
@@ -93,7 +96,7 @@ final class RoundedClipView: NSView {
         self.panel = panel
 
         let root = PanelRoot(controller: controller, live: live, studio: studio, settings: settings,
-                             models: models, updates: updates) { [weak self] size in
+                             models: models, updates: updates, stats: stats) { [weak self] size in
             self?.resize(to: size)
         }
         let hostingView = NSHostingView(rootView: root.defaultAppStorage(defaults))
@@ -273,6 +276,7 @@ struct PanelRoot: View {
     let settings: SettingsModel
     let models: ModelsModel
     let updates: UpdateCenter?
+    let stats: StatsCenter?
     let onSize: (CGSize) -> Void
 
     /// How much the content is short of the next whole point above (249.5 → 0.5 in Original).
@@ -280,7 +284,7 @@ struct PanelRoot: View {
 
     var body: some View {
         PanelView(controller: controller, live: live, studio: studio, settings: settings, models: models,
-                  updates: updates)
+                  updates: updates, stats: stats)
             .frame(width: PanelController.width)
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size in

@@ -16,6 +16,8 @@ struct PanelView: View {
     let models: ModelsModel
     /// Nil without a repository (`AppInfo.repositoryURL`): no banner, no settings line.
     let updates: UpdateCenter?
+    /// Nil without a key (`StatsKey`): no toggle.
+    let stats: StatsCenter?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.spaceL) {
@@ -52,7 +54,7 @@ struct PanelView: View {
                 if settings.showsAbout {
                     AboutOverlay(settings: settings, catalog: models.library.store.catalog)
                 } else {
-                    SettingsOverlay(settings: settings, models: models, updates: updates)
+                    SettingsOverlay(settings: settings, models: models, updates: updates, stats: stats)
                 }
             } else {
                 content

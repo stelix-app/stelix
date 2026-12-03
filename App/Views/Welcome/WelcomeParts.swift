@@ -29,7 +29,7 @@ extension WelcomeSlide {
         case .controls: Copy.welcomeControlsTitle
         case .click: Copy.name(Stem.click)
         case .menuBar: Copy.welcomeMenuBarTitle
-        case .consent: ""
+        case .consent: Copy.welcomeConsentTitle
         }
     }
 
@@ -41,7 +41,8 @@ extension WelcomeSlide {
         case .controls: Copy.welcomeControlsText
         case .click: Copy.welcomeClickText
         case .menuBar: Copy.welcomeMenuBarText
-        case .inside, .consent: ""
+        case .consent: [Copy.welcomeConsentText, Copy.welcomeConsentPrivate, Copy.welcomeConsentChange].joined(separator: "\n")
+        case .inside: ""
         }
     }
 
@@ -50,6 +51,7 @@ extension WelcomeSlide {
         case .live: Copy.welcomeLiveNote
         case .controls: Copy.welcomeControlsNote
         case .click: Copy.welcomeClickNote
+        case .consent: Copy.statsLegal
         default: nil
         }
     }

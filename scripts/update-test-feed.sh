@@ -35,6 +35,8 @@ make_variant() { # dir identity
   local build
   build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")"
   /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $((build + 1))" "$plist"
+  # A test version must not count in the statistics.
+  /usr/bin/python3 -I -B "$ROOT/scripts/stats-key.py" "$plist"
   codesign --force --sign "$identity" --options runtime \
     --preserve-metadata=identifier,entitlements,flags "$dir/staging/$NAME.app"
   # The same image as a release: background, icon positions and volume icon included.

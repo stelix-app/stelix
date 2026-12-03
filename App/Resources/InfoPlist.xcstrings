@@ -7,13 +7,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stelix listens to your Mac's audio to split it into stems. Everything stays on this Mac."
+            "value": "Stelix listens to your Mac's audio to split it into stems. The audio stays on this Mac."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stelix ascolta l'audio del Mac per separarlo in stem. Tutto resta su questo Mac."
+            "value": "Stelix ascolta l'audio del Mac per separarlo in stem. L'audio resta su questo Mac."
           }
         }
       }

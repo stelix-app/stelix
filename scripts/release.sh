@@ -5,8 +5,9 @@
 # drag one onto the other: see scripts/make-dmg.sh), checked with scripts/check-dmg.sh.
 # The file name has no version, so
 # https://github.com/stelix-app/stelix/releases/latest/download/Stelix.dmg always points to the latest.
-# Usage: scripts/release.sh <version>    e.g. scripts/release.sh 1.0.0
-# Requires: CFBundleShortVersionString == <version> and a clean working tree.
+# Usage: scripts/release.sh <version> [--no-stats]    e.g. scripts/release.sh 1.0.0
+# Requires: CFBundleShortVersionString == <version> and a clean working tree, and the key of the
+# statistics in release/stats-key.txt. With --no-stats the app has no statistics and asks no consent.
 # Next to it, release/Stelix-<version>-lgpl-sources.tar.gz: the source of the LGPL libraries in the app.
 # It only builds them locally; uploading both is a manual step.
 set -euo pipefail
@@ -14,7 +15,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 VERSION="${1:-}"
-[ -n "$VERSION" ] || { echo "Usage: scripts/release.sh <version>" >&2; exit 64; }
+STATS="${2:-}"
+[ -n "$VERSION" ] && [ $# -le 2 ] && { [ -z "$STATS" ] || [ "$STATS" = --no-stats ]; } \
+  || { echo "Usage: scripts/release.sh <version> [--no-stats]" >&2; exit 64; }
 
 PLIST="$ROOT/App/Resources/Info.plist"
 PLIST_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")"
@@ -29,9 +32,32 @@ BUILD_NUMBER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")"
   exit 1
 }
 
-"$ROOT/scripts/build.sh" --no-install
+# Whoever opens the welcome window without the consent is not asked later: no release without the key by mistake.
+unset STELIX_STATS_KEY_FILE
+if [ -z "$STATS" ]; then
+  KEY_FILE="$ROOT/release/stats-key.txt"
+  /usr/bin/python3 -I -B "$ROOT/scripts/stats-key.py" --check-file "$KEY_FILE" || {
+    echo "Error: no key for the statistics; with --no-stats the app has none" >&2
+    exit 1
+  }
+  export STELIX_STATS_KEY_FILE="$KEY_FILE"
+fi
 
 APP="$ROOT/build/Build/Products/Release/Stelix.app"
+# Local tests launch the app of the build folder: the one with the key is only in the DMG.
+trap 'rm -rf "$APP"' EXIT
+"$ROOT/scripts/build.sh" --no-install
+
+CHECK=0
+/usr/bin/python3 -I -B "$ROOT/scripts/stats-key.py" "$APP/Contents/Info.plist" --check || CHECK=$?
+case "$CHECK" in
+  0) HAS_STATS=on ;;
+  1) HAS_STATS=off ;;
+  *) echo "Error: the key of the statistics in the app is not valid" >&2; exit 1 ;;
+esac
+WANTED=on
+[ -z "$STATS" ] || WANTED=off
+[ "$HAS_STATS" = "$WANTED" ] || { echo "Error: statistics are $HAS_STATS in the app, not $WANTED" >&2; exit 1; }
 codesign --verify --strict --deep "$APP"
 
 # Model weights never ship with the app.
@@ -63,6 +89,7 @@ LEAF="$(codesign -d -r- "$APP" 2>&1 | grep -o 'certificate leaf = H"[0-9a-f]*"' 
 
 echo
 echo "Stelix $VERSION (build $BUILD_NUMBER)"
+echo "Statistics: $HAS_STATS"
 echo "DMG:     ${DMG#"$ROOT"/}"
 echo "Size:    $BYTES bytes ($(du -h "$DMG" | cut -f1))"
 echo "SHA-256: $(shasum -a 256 "$DMG" | cut -d' ' -f1)"

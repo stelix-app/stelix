@@ -3265,6 +3265,40 @@
         }
       }
     },
+    "settings.stats": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Help improve Stelix"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aiuta a migliorare Stelix"
+          }
+        }
+      }
+    },
+    "settings.statsDetail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once a week Stelix shares the app version, macOS version, chip and memory range. The data does not include your name, your audio or the files you use with Stelix. You can turn it off at any time."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una volta a settimana Stelix condivide versione dell’app, versione di macOS, chip e fascia di memoria. I dati non comprendono il tuo nome, l’audio o i file che usi con Stelix. Puoi disattivarlo quando vuoi."
+          }
+        }
+      }
+    },
     "settings.upToDate": {
       "extractionState": "manual",
       "localizations": {
@@ -3482,6 +3516,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "buchi"
+          }
+        }
+      }
+    },
+    "stats.legal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data controller: %@. The data, including the country and region derived from the IP address, is stored by Aptabase in the European Union."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titolare del trattamento: %@. I dati, inclusi paese e regione ricavati dall’indirizzo IP, sono conservati da Aptabase nell’Unione Europea."
           }
         }
       }
@@ -4570,6 +4621,108 @@
           "stringUnit": {
             "state": "translated",
             "value": "Suona a tempo con un click che segue il brano. Scegli metro e accento, e usa il suono che preferisci."
+          }
+        }
+      }
+    },
+    "welcome.consent.allow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consenti"
+          }
+        }
+      }
+    },
+    "welcome.consent.change": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can change your mind at any time in Settings."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puoi cambiare idea quando vuoi nelle Impostazioni."
+          }
+        }
+      }
+    },
+    "welcome.consent.no": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Thanks"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No, grazie"
+          }
+        }
+      }
+    },
+    "welcome.consent.private": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The data does not include your name, your audio or the files you use with Stelix."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I dati non comprendono il tuo nome, l’audio o i file che usi con Stelix."
+          }
+        }
+      }
+    },
+    "welcome.consent.text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With your consent, once a week Stelix shares basic technical information: app version, macOS version, chip and memory range."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con il tuo consenso, una volta a settimana Stelix condivide informazioni tecniche di base: versione dell’app, versione di macOS, chip e fascia di memoria."
+          }
+        }
+      }
+    },
+    "welcome.consent.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Help improve Stelix"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aiuta Stelix a migliorare"
           }
         }
       }

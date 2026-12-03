@@ -17,9 +17,11 @@ import StelixCore
 ///   Settings with "Stelix X available" for a made-up newer version (the update window is a window
 ///   of its own: it is looked at live, with `scripts/update-test-feed.sh`).
 /// - `--show welcome`: opens the welcome window, seen or not, without counting as having seen it
-///   (not in a snapshot); `--welcome-slide <1-7>` starts from that slide.
+///   (not in a snapshot); `--welcome-slide <1-8>` starts from that slide.
 /// - `--update-feed <url>`: asks this address instead of the repository's latest release, for the
 ///   local test of updates (http://127.0.0.1 allowed). The signature check stays.
+/// - `--stats-feed <url>`: sends the statistics to this address, on this Mac only (http://127.0.0.1),
+///   with a made-up key and preferences of their own: the real consent and the real key are not touched.
 struct LaunchOptions {
     enum Show: String {
         case settings, about, notice, settingsAll = "settings-all", update, welcome
@@ -32,6 +34,7 @@ struct LaunchOptions {
     var show: Show?
     var welcomeSlide: Int?
     var updateFeed: URL?
+    var statsFeed: URL?
 
     static func parse(_ arguments: [String]) -> LaunchOptions {
         var options = LaunchOptions()
@@ -48,6 +51,9 @@ struct LaunchOptions {
                 options.welcomeSlide = rest.popFirst().flatMap { Int($0) }
             case "--update-feed":
                 options.updateFeed = rest.popFirst().flatMap(URL.init(string:))
+            case "--stats-feed":
+                // An address that is not one still keeps the real one out.
+                options.statsFeed = rest.popFirst().flatMap(URL.init(string:)) ?? URL(filePath: "/")
             case "--open-panel":
                 options.openPanel = rest.popFirst().flatMap(Mode.init(rawValue:))
             case "--snapshot":
@@ -55,6 +61,9 @@ struct LaunchOptions {
                     options.snapshot = (URL(fileURLWithPath: path), mode)
                     options.demoEngine = true
                 }
+            case let other where other.hasPrefix("--stats-"):
+                // A slip in a test of the statistics must not become a real message.
+                options.statsFeed = URL(filePath: "/")
             default:
                 break // system arguments (-NSDocumentRevisionsDebugMode etc.)
             }
@@ -78,7 +87,9 @@ struct LaunchOptions {
     private let modeController: ModeController
     private let models: ModelsModel
     private let updates: UpdateCenter?
-    private var updateTimer: Timer?
+    /// Nil without a key: no consent to ask, no toggle, nothing sent.
+    private let stats: StatsCenter?
+    private var hourlyTimer: Timer?
     private var updateWindow: UpdateWindowController?
     /// What opens the update window goes through here: it waits for the welcome window to close.
     private var updateGate: UpdateGate?
@@ -145,8 +156,11 @@ struct LaunchOptions {
         models = ModelsModel(library: library, defaults: defaults)
         let updates = Self.makeUpdates(options, defaults: defaults)
         self.updates = updates
+        let stats = Self.makeStats(options, defaults: defaults)
+        self.stats = stats
         panel = PanelController(controller: modeController, live: live, studio: studio, settings: settings,
-                                models: models, clickSound: clickSound, updates: updates, defaults: defaults)
+                                models: models, clickSound: clickSound, updates: updates, stats: stats,
+                                defaults: defaults)
         super.init()
         models.controller = modeController
         models.panel = panel
@@ -219,6 +233,24 @@ struct LaunchOptions {
                             downloads: downloads, work: work, appName: Copy.appName, allowLoopback: loopback)
     }
 
+    /// The statistics, or nil in a build without a key (only the releases have one). Snapshots and the
+    /// DemoEngine show them without network, and forget the answer.
+    private static func makeStats(_ options: LaunchOptions, defaults: UserDefaults) -> StatsCenter? {
+        if options.snapshot != nil || options.demoEngine {
+            let apart = options.snapshot != nil ? defaults : emptyDefaults("demo")
+            guard apart !== UserDefaults.standard else { return nil }
+            return StatsCenter(sender: SilentStatsSender(), facts: StatsFacts.current, defaults: apart)
+        }
+        if let feed = options.statsFeed {
+            guard GitHubRelease.isLoopback(feed), let key = StatsKey("A-EU-0000000000") else { return nil }
+            return StatsCenter(sender: URLSessionStatsSender(url: feed, key: key, allowLoopback: true),
+                               facts: StatsFacts.current, defaults: statsTestDefaults)
+        }
+        guard let key = StatsKey(Bundle.main.infoDictionary?["StelixStatsKey"] as? String) else { return nil }
+        return StatsCenter(sender: URLSessionStatsSender(url: StatsRequest.endpoint, key: key),
+                           facts: StatsFacts.current, defaults: defaults)
+    }
+
     private static let openPanelNotification = SingleInstance.openPanelNotification(
         bundleID: Bundle.main.bundleIdentifier ?? "io.github.stelix-app.stelix")
 
@@ -236,7 +268,16 @@ struct LaunchOptions {
 
     /// Snapshots always start from the default values, without touching the user's.
     private static func snapshotDefaults() -> UserDefaults {
-        let name = "io.github.stelix-app.stelix.snapshot"
+        emptyDefaults("snapshot")
+    }
+
+    /// For `--stats-feed`: kept from one launch to the next, apart from the real ones.
+    private static var statsTestDefaults: UserDefaults {
+        UserDefaults(suiteName: "io.github.stelix-app.stelix.stats-test") ?? emptyDefaults("stats-test")
+    }
+
+    private static func emptyDefaults(_ domain: String) -> UserDefaults {
+        let name = "io.github.stelix-app.stelix.\(domain)"
         let defaults = UserDefaults(suiteName: name) ?? .standard
         defaults.removePersistentDomain(forName: name)
         return defaults
@@ -268,7 +309,7 @@ struct LaunchOptions {
         }
         // Before the first check for updates, so that its window waits.
         openWelcomeIfNeeded()
-        if ownsScratch, let updates { startUpdateChecks(updates) }
+        if ownsScratch { startHourlyChecks() }
         installSigterm()
         if ownsScratch {
             // No process tap across system sleep: Live goes off and comes back, a recording stops.
@@ -298,14 +339,22 @@ struct LaunchOptions {
     }
 
     /// The welcome window: by itself (`WelcomeFirstRun`) or with `--show welcome`. By itself, it counts as
-    /// seen as soon as it opens.
+    /// seen as soon as it opens, and the consent as soon as it is on screen. It may be the consent alone.
     private func openWelcomeIfNeeded() {
         guard options.snapshot == nil else { return }
-        let firstRun = WelcomeFirstRun(defaults: .standard)
+        let firstRun = WelcomeFirstRun(defaults: options.statsFeed == nil ? .standard : Self.statsTestDefaults)
         let asked = options.show == .welcome
-        guard asked || ownsScratch && options.openPanel == nil && firstRun.shouldOpen else { return }
-        if !asked { firstRun.markOpened() }
-        let state = WelcomeState(consent: false)
+        // Whoever has already answered is not asked again.
+        let consent = stats.map { asked || !$0.answered } ?? false
+        var opening = WelcomeFirstRun.Opening.all
+        if !asked {
+            guard ownsScratch, options.openPanel == nil, let due = firstRun.opening(consent: consent) else { return }
+            opening = due
+            firstRun.markOpened(opening)
+        }
+        let alone = opening == .consentOnly
+        let state = WelcomeState(consent: consent, consentOnly: alone, doubleClick: NSEvent.doubleClickInterval)
+        if !asked { state.onConsent = { firstRun.markConsentSeen() } }
         if let number = options.welcomeSlide, let slide = WelcomeSlide(rawValue: number - 1) { state.show(slide) }
         let welcome = WelcomeWindowController(
             state: state,
@@ -313,7 +362,10 @@ struct LaunchOptions {
                 self?.welcomeWindow = nil
                 self?.updateGate?.release()
             },
+            onAnswer: { [weak self] allowed in self?.stats?.answer(allowed) },
             onDone: { [weak self] in
+                // The consent alone is a question: answered, there is nothing to go on to.
+                guard !alone else { return }
                 self?.panel.givesBackKeyboard = true
                 self?.statusItem?.open()
             })
@@ -333,15 +385,21 @@ struct LaunchOptions {
     }
 
     /// At launch and then every hour, a look at whether a day has passed since the last check
-    /// (`UpdateCenter.checkIfDue`): a Mac that stays on for weeks still hears of a new version.
-    private func startUpdateChecks(_ updates: UpdateCenter) {
-        Task { await updates.checkIfDue() }
+    /// (`UpdateCenter.checkIfDue`): a Mac that stays on for weeks still hears of a new version. And at
+    /// whether a week has passed since the last statistics (`StatsCenter.sendIfDue`), if they are on.
+    private func startHourlyChecks() {
+        guard updates != nil || stats != nil else { return }
+        let check: @MainActor @Sendable () -> Void = { [updates, stats] in
+            if let updates { Task { await updates.checkIfDue() } }
+            if let stats { Task { await stats.sendIfDue() } }
+        }
+        check()
         let timer = Timer(timeInterval: 3600, repeats: true) { _ in
-            Task { @MainActor in await updates.checkIfDue() }
+            Task { @MainActor in check() }
         }
         timer.tolerance = 600
         RunLoop.main.add(timer, forMode: .common)
-        updateTimer = timer
+        hourlyTimer = timer
     }
 
     /// Answers `.terminateLater` and finishes in a MainActor Task. That is why `NSApp.terminate`

@@ -130,9 +130,11 @@ If a source disappears, the app says so and offers **Add Model…**, which accep
 
 ## 🔐 Privacy
 
-- **Nothing collected.** No account, no analytics, no telemetry.
+- **Nothing collected unless you say yes.** No account. The first time it opens, Stelix asks whether it may share statistics. Until you say yes it sends none, and everything works the same without them. You can turn them on and off at any time in the settings, "Help improve Stelix".
+- **What is shared, if you allow it.** One message when you say yes, then one a week (if it does not get through, Stelix tries again, at most once a day), with the app version, the main version of macOS (such as 27), the chip (such as "Apple M3 Max") and the memory range (8, 16, 24, 36 or 48+ GB). The format adds the date and time, a random number that is new each time, and a few words that are the same for everyone (the name of the event, "macOS", the version of the format, that it is not a test, the key of Stelix's account, the app's name and "en" as a fixed language). Nothing else: no identifier of you or your Mac, not your language, no audio, no files, nothing about what you do in the app. The app uses no analytics library.
+- **Where it goes.** To [Aptabase](https://aptabase.com), which keeps it on servers in the European Union for up to five years. The connection goes through its delivery network. Aptabase uses the IP address, without storing it with the data, to derive the country, the region and a code that changes every day. Nothing in what has been sent says which Mac it came from, so the messages of one Mac cannot be found and deleted. An app you build yourself has no key for it: it does not ask and sends nothing.
 - **Audio stays on your Mac.** It is captured, separated and saved there only.
-- **Network.** The only connections are the model downloads you start, from GitHub, Hugging Face and their download servers, and the update check: once a day the app asks GitHub for this repository's latest release, and downloads the DMG only when you click Download. All go over HTTPS. Like any request, they show your IP address to those services; the update check sends nothing else, no identifier and no usage data. You can turn it off in the settings, "Check for updates automatically". The separation engine never connects to the network.
+- **Network.** The only connections are the model downloads you start, from GitHub, Hugging Face and their download servers; the update check: once a day the app asks GitHub for this repository's latest release, and downloads the DMG only when you click Download; and the statistics, if you allow them. All go over HTTPS. Like any request, they show your IP address to those services; the update check sends nothing else, no identifier and no usage data. You can turn the update check off in the settings, "Check for updates automatically". The separation engine never connects to the network.
 - **Logs.** What the app writes in the macOS system log does not include the names of your files or of your audio devices.
 - **Website.** How the website [getstelix.com](https://getstelix.com) and the app handle personal data is in the [privacy policy](https://getstelix.com/privacy/), also linked from About.
 
@@ -181,6 +183,7 @@ scripts/test.sh                    # runs the tests
 
 - `scripts/build.sh --no-install` stops after the build.
 - To sign with your own certificate, set `STELIX_SIGN_IDENTITY` to its name. It must be a real certificate, not an ad-hoc signature: macOS ties the audio permission to the certificate, and with an ad-hoc signature it would ask again after every build. The build exits with code 77 if the signature does not pin a certificate.
+- `scripts/release.sh <version> --no-stats` builds a DMG without the statistics, which need a key that is not in the repository.
 - Dependencies are pinned in `Package.resolved` and `sidecar/uv.lock`.
 
 ## 🤝 Contributing

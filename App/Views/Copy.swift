@@ -745,6 +745,10 @@ enum Copy {
     static var settingsUpdates: String {
         String(localized: "settings.updates", defaultValue: "Check for updates automatically")
     }
+    static var settingsStats: String { String(localized: "settings.stats", defaultValue: "Help improve Stelix") }
+    static var settingsStatsDetail: String {
+        String(localized: "settings.statsDetail", defaultValue: "Once a week Stelix shares the app version, macOS version, chip and memory range. The data does not include your name, your audio or the files you use with Stelix. You can turn it off at any time.")
+    }
     static var settingsCheckNow: String { String(localized: "settings.checkNow", defaultValue: "Check Now") }
     static var settingsChecking: String { String(localized: "settings.checking", defaultValue: "Checking…") }
     static var settingsUpToDate: String { String(localized: "settings.upToDate", defaultValue: "Stelix is up to date.") }
@@ -788,6 +792,25 @@ enum Copy {
     static var welcomeMenuBarText: String {
         String(localized: "welcome.menuBar.text", defaultValue: "Find Stelix at the top, in the menu bar. When you don’t need it, switch to Original: your Mac sounds as usual.")
     }
+    static var welcomeConsentTitle: String {
+        String(localized: "welcome.consent.title", defaultValue: "Help improve Stelix")
+    }
+    static var welcomeConsentText: String {
+        String(localized: "welcome.consent.text", defaultValue: "With your consent, once a week Stelix shares basic technical information: app version, macOS version, chip and memory range.")
+    }
+    static var welcomeConsentPrivate: String {
+        String(localized: "welcome.consent.private", defaultValue: "The data does not include your name, your audio or the files you use with Stelix.")
+    }
+    static var welcomeConsentChange: String {
+        String(localized: "welcome.consent.change", defaultValue: "You can change your mind at any time in Settings.")
+    }
+    /// Whose the statistics are, where they go and what comes from the IP address; the privacy policy, linked
+    /// next to it, has the rest. Also under the toggle in Settings.
+    static var statsLegal: String {
+        String(localized: "stats.legal", defaultValue: "Data controller: \(AppInfo.copyrightHolder). The data, including the country and region derived from the IP address, is stored by Aptabase in the European Union.")
+    }
+    static var welcomeConsentNo: String { String(localized: "welcome.consent.no", defaultValue: "No Thanks") }
+    static var welcomeConsentAllow: String { String(localized: "welcome.consent.allow", defaultValue: "Allow") }
     static var welcomeStart: String { String(localized: "welcome.start", defaultValue: "Start") }
     static var welcomeNext: String { String(localized: "welcome.next", defaultValue: "Next") }
     static var welcomeBack: String { String(localized: "welcome.back", defaultValue: "Back") }

@@ -69,6 +69,7 @@ struct SettingsOverlay: View {
     let settings: SettingsModel
     let models: ModelsModel
     let updates: UpdateCenter?
+    let stats: StatsCenter?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.spaceM) {
@@ -95,6 +96,9 @@ struct SettingsOverlay: View {
                     set: { updates.automatic = $0 }
                 ))
                 .toggleStyle(.switch)
+            }
+            if let stats {
+                StatsSettings(stats: stats)
             }
             Divider()
             ModelsSection(models: models)

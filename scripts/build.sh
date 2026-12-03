@@ -12,6 +12,16 @@ IDENTITY="${STELIX_SIGN_IDENTITY:-Stelix Local Signing}"
 INSTALL=1
 [ "${1:-}" = "--no-install" ] && INSTALL=0
 
+# The key of the statistics is only for release.sh, which installs nothing.
+[ "$INSTALL" = 0 ] || [ -z "${STELIX_STATS_KEY_FILE:-}" ] || {
+  echo "Error: STELIX_STATS_KEY_FILE is set: a build that installs has no key" >&2
+  exit 64
+}
+
+# The app of an earlier build may have the key of the statistics: not if this one stops half way.
+BUILT_PLIST="$ROOT/build/Build/Products/Release/Stelix.app/Contents/Info.plist"
+[ ! -f "$BUILT_PLIST" ] || /usr/bin/python3 -I -B "$ROOT/scripts/stats-key.py" "$BUILT_PLIST"
+
 # Every source file says where its license terms are.
 "$ROOT/scripts/check-headers.sh"
 # The welcome window's pictures: with one missing, its slide would show the text alone.
@@ -76,6 +86,13 @@ done
 # name, for one) would stay in the space kept for the signature.
 codesign --remove-signature "$MACOS/Stelix" "$MACOS/StelixEngine"
 strip -S "$MACOS/Stelix" "$MACOS/StelixEngine"
+
+# The key of the statistics: none, except in the app release.sh builds. The Info.plist can still be the
+# one of an earlier build.
+/usr/bin/python3 -I -B "$ROOT/scripts/stats-key.py" "$APP/Contents/Info.plist"
+if [ -n "${STELIX_STATS_KEY_FILE:-}" ]; then
+  /usr/bin/python3 -I -B "$ROOT/scripts/stats-key.py" "$APP/Contents/Info.plist" --from "$STELIX_STATS_KEY_FILE"
+fi
 
 # Signing: first the bundles, then the engine, then the app. No --deep. Engine and app with the
 # hardened runtime (the sidecar's interpreter gets it in build-sidecar.sh).

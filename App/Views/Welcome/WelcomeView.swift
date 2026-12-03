@@ -4,13 +4,16 @@
 import StelixCore
 import SwiftUI
 
-/// The welcome window: the slide on screen and, under it, Back, the dots, Skip and Next.
+/// The welcome window: the slide on screen and, under it, Back, the dots, Skip and Next; under the consent,
+/// its two answers.
 /// Return goes on, the arrows go back and forth.
 struct WelcomeView: View {
     let state: WelcomeState
     let pictures: WelcomePictures
     /// Done, or Skip with no consent to go to: the window closes and the panel opens.
     let done: () -> Void
+    /// Allow or No Thanks: the same, with the answer.
+    let answer: (Bool) -> Void
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -54,20 +57,12 @@ struct WelcomeView: View {
             dots
             Spacer(minLength: 0)
             HStack(spacing: 6) {
-                if !state.isLast {
-                    Button { if !state.skip() { done() } } label: {
-                        Text(Copy.welcomeSkip)
-                            .stelixButtonLabel()
-                            .padding(.horizontal, Tokens.spaceS)
-                            .frame(height: Tokens.buttonHeight)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.white.opacity(0.55))
+                if state.slide == .consent {
+                    answerButton(Copy.welcomeConsentNo, false)
+                    answerButton(Copy.welcomeConsentAllow, true)
+                } else {
+                    forwardButtons
                 }
-                Button(action: forward) { Text(forwardTitle).stelixButtonLabel().padding(.horizontal, 6) }
-                    .stelixGlassButton(prominent: true)
-                    .keyboardShortcut(.defaultAction)
             }
             .frame(width: 230, alignment: .trailing)
         }
@@ -75,9 +70,34 @@ struct WelcomeView: View {
         .padding(.horizontal, 28)
     }
 
+    @ViewBuilder private var forwardButtons: some View {
+        if !state.isLast {
+            Button { if !state.skip() { done() } } label: {
+                Text(Copy.welcomeSkip)
+                    .stelixButtonLabel()
+                    .padding(.horizontal, Tokens.spaceS)
+                    .frame(height: Tokens.buttonHeight)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.white.opacity(0.55))
+        }
+        Button(action: forward) { Text(forwardTitle).stelixButtonLabel().padding(.horizontal, 6) }
+            .stelixGlassButton(prominent: true)
+            .keyboardShortcut(.defaultAction)
+    }
+
+    /// The two answers weigh the same: same look, same size, and neither is Return.
+    private func answerButton(_ title: String, _ allowed: Bool) -> some View {
+        Button { if state.answer() { answer(allowed) } } label: {
+            Text(title).stelixButtonLabel().frame(width: 80)
+        }
+        .stelixGlassButton()
+    }
+
     private var dots: some View {
         HStack(spacing: 7) {
-            ForEach(state.slides, id: \.self) { slide in
+            ForEach(state.slides.count > 1 ? state.slides : [], id: \.self) { slide in
                 Circle()
                     .fill(.white.opacity(slide == state.slide ? 1 : 0.22))
                     .frame(width: 7, height: 7)
@@ -130,7 +150,7 @@ private struct WelcomeSlideView: View {
             case .controls: SlideControls(pictures: pictures)
             case .click: SlideClick(pictures: pictures)
             case .menuBar: SlideMenuBar(pictures: pictures)
-            case .consent: EmptyView()
+            case .consent: SlideConsent()
             }
         }
         .frame(width: WelcomeLayout.window.width, height: WelcomeLayout.slideHeight, alignment: .topLeading)

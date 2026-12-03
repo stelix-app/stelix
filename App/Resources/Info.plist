@@ -25,6 +25,6 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Stelix listens to your Mac's audio to split it into stems. Everything stays on this Mac.</string>
+	<string>Stelix listens to your Mac's audio to split it into stems. The audio stays on this Mac.</string>
 </dict>
 </plist>
