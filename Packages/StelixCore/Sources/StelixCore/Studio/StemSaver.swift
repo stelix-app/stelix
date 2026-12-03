@@ -26,12 +26,15 @@ public enum StemSaver {
     ///
     /// The click, when the clip has one, is always saved too, like the drums: never transposed.
     /// With the beats it is made again from them, for `clickMeter` and at the speed, not stretched, which would
-    /// smear it; without them its file is copied or stretched. No provenance: no model made it.
+    /// smear it; without them its file is copied or stretched. No provenance: no model made it. With a sound of the
+    /// user's, whose name says nothing of what is in it, a file of the same name that is not the same click is left as
+    /// it is and the new one takes a number.
     public static func save(_ result: StemsResult, recording: URL?, sourceName: String?,
                             root: URL = StudioFolder.defaultRoot, date: Date,
                             names: (Stem) -> String, recordingName: String,
                             provenance: StemProvenance? = nil, transpose: Transpose = .off,
-                            speed: Speed = .normal, clickMeter: ClickMeter = .auto, into existing: URL? = nil,
+                            speed: Speed = .normal, clickMeter: ClickMeter = .auto,
+                            clickSound: ClickSound = .standard, into existing: URL? = nil,
                             cancel: SaveCancel? = nil,
                             progress: (@Sendable (Double) -> Void)? = nil) throws -> URL {
         let fm = FileManager.default
@@ -54,11 +57,25 @@ public enum StemSaver {
                     throw CocoaError(.fileNoSuchFile)
                 }
                 let saved = folder.appending(path: names(stem))
+                if stem == .click, clickSound != .standard, let beats = result.beats, !beats.isEmpty {
+                    let partial = folder.appending(path: ".\(saved.lastPathComponent)\(StemFiles.partialSuffix)")
+                    written.append(partial)
+                    try writeClick(beats: beats, bars: result.bars, eighths: result.eighths, meter: clickMeter,
+                                   sound: clickSound, like: URL(fileURLWithPath: path), speed: speed, to: partial)
+                    guard let free = freeName(for: partial, at: saved) else {
+                        try fm.removeItem(at: partial)
+                        continue
+                    }
+                    try fm.moveItem(at: partial, to: free)
+                    written.append(free)
+                    continue
+                }
                 if fm.fileExists(atPath: saved.path) { continue }
                 written.append(saved)
                 let semitones = stem.followsDrums ? 0 : transpose.semitones
                 if stem == .click, let beats = result.beats, !beats.isEmpty {
-                    try writeClick(beats: beats, bars: result.bars, eighths: result.eighths, meter: clickMeter, like: URL(fileURLWithPath: path), speed: speed, to: saved)
+                    try writeClick(beats: beats, bars: result.bars, eighths: result.eighths, meter: clickMeter,
+                                   sound: .standard, like: URL(fileURLWithPath: path), speed: speed, to: saved)
                 } else if semitones == 0 && speed.isNormal {
                     try fm.copyItem(at: URL(fileURLWithPath: path), to: saved)
                 } else {
@@ -92,8 +109,8 @@ public enum StemSaver {
 
     /// The click for `meter` at `speed`: every click `1 ÷ factor` later, as long as a stretched stem
     /// (`round(frames ÷ factor)`).
-    private static func writeClick(beats: [Double], bars: [Double]?, eighths: Int?, meter: ClickMeter, like source: URL,
-                                   speed: Speed, to saved: URL) throws {
+    private static func writeClick(beats: [Double], bars: [Double]?, eighths: Int?, meter: ClickMeter, sound: ClickSound,
+                                   like source: URL, speed: Speed, to saved: URL) throws {
         let file = try AVAudioFile(forReading: source)
         let rate = file.processingFormat.sampleRate
         let frames = Int((Double(file.length) / speed.factor).rounded())
@@ -101,8 +118,21 @@ public enum StemSaver {
                                    sampleRate: rate, eighths: eighths).map {
             ClickTrack.Hit(frame: Int((Double($0.frame) / speed.factor).rounded()), accent: $0.accent)
         }
-        try StemFiles.writeWAV(ClickTrack.render(hits, frames: frames, sampleRate: rate), frames: frames, sampleRate: rate,
-                               to: saved)
+        try StemFiles.writeWAV(ClickTrack.render(hits, frames: frames, sampleRate: rate, sound: sound), frames: frames,
+                               sampleRate: rate, to: saved)
+    }
+
+    /// `wanted`, or with the first free number; `nil` if one of those names already has the same file.
+    private static func freeName(for file: URL, at wanted: URL) -> URL? {
+        let fm = FileManager.default
+        let base = wanted.deletingPathExtension().lastPathComponent
+        var name = wanted, number = 2
+        while fm.fileExists(atPath: name.path) {
+            if fm.contentsEqual(atPath: file.path, andPath: name.path) { return nil }
+            name = wanted.deletingLastPathComponent().appending(path: "\(base) \(number).\(wanted.pathExtension)")
+            number += 1
+        }
+        return name
     }
 
     private struct Shift {

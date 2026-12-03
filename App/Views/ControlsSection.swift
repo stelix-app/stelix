@@ -127,6 +127,10 @@ struct ClickControls: View {
     let onAuto: () -> Void
     let onStep: (_ up: Bool) -> Void
     let onBPM: (Double) -> Void
+    let sound: ClickSoundModel
+    /// Of Stelix's own sound, in this mode.
+    let notes: ClickNotes
+    let onNote: (ClickSoundModel.Part, ClickPitch) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.spaceM) {
@@ -137,7 +141,21 @@ struct ClickControls: View {
                 Text(Copy.name(Stem.click))
                     .font(Typography.controlGroup)
                     .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: Tokens.spaceS)
+                ClickTabs(sound: sound)
             }
+            if sound.isOpen {
+                // As tall as the rhythm: the panel does not change height.
+                ClickSoundRows(sound: sound, notes: notes, onNote: onNote)
+                    .frame(minHeight: Tokens.clickHeight, alignment: .top)
+            } else {
+                rhythm
+            }
+        }
+    }
+
+    private var rhythm: some View {
+        VStack(alignment: .leading, spacing: Tokens.spaceM) {
             HStack(alignment: .top, spacing: Tokens.spaceS) {
                 MeterControl(meter: meter, detected: detected, fromSong: fromSong,
                              onSet: onMeter, onFromSong: onMeterFromSong)
@@ -172,6 +190,165 @@ struct ClickControls: View {
             }
             .padding(.horizontal, Tokens.spaceXS)
         }
+    }
+}
+
+/// The click's two sets of controls, one in place of the other: the panel stays as tall as it is. No glass and no accent
+/// color: inside the box, a step under the panel's selectors.
+private struct ClickTabs: View {
+    let sound: ClickSoundModel
+
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        HStack(spacing: 0) {
+            tab(Copy.clickRhythm, open: false)
+            tab(Copy.clickSound, open: true)
+        }
+        .padding(2)
+        .background(Capsule().fill(.fill.tertiary))
+        .overlay(Capsule().strokeBorder(.separator, lineWidth: 0.5))
+    }
+
+    private func tab(_ name: String, open: Bool) -> some View {
+        let chosen = sound.isOpen == open
+        return Button { sound.isOpen = open } label: {
+            Text(name)
+                .font(Typography.controlSuffix)
+                .foregroundStyle(chosen ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                .frame(width: Tokens.clickTabWidth, height: Tokens.clickTabHeight)
+                .background {
+                    if chosen { Capsule().fill(Color.white.opacity(scheme == .dark ? 0.25 : 0.9)) }
+                }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+}
+
+/// The sound of the beat and of the accent, a row each: Stelix's own with its note, or the user's file, and the button to
+/// load one. With a file for the beat alone, the accent is that sound, moved by the semitones in the note's place.
+private struct ClickSoundRows: View {
+    let sound: ClickSoundModel
+    let notes: ClickNotes
+    let onNote: (ClickSoundModel.Part, ClickPitch) -> Void
+
+    @State private var beatRefused = false
+    @State private var accentRefused = false
+    @State private var shiftRefused = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Tokens.clickRowGap) {
+            row(.beat, Copy.clickBeat, Copy.clickBeatNote, refused: $beatRefused)
+            row(.accent, Copy.meterAccent, Copy.clickAccentNote, refused: $accentRefused)
+            if let problem = sound.problem {
+                note(Copy.clickProblem(problem), .red)
+            } else if beatRefused || accentRefused {
+                note(Copy.clickNoteRange, .red)
+            } else if shiftRefused {
+                note(Copy.transposeRange, .red)
+            } else if sound.choice.beat?.cut == true || sound.choice.accent?.cut == true {
+                note(Copy.clickCut, .secondary)
+            }
+        }
+        .padding(.leading, Tokens.spaceXS)
+    }
+
+    private func note(_ text: String, _ style: some ShapeStyle) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(style)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+    }
+
+    private func row(_ part: ClickSoundModel.Part, _ name: String, _ noteName: String, refused: Binding<Bool>) -> some View {
+        let item = sound.item(part)
+        return HStack(spacing: Tokens.spaceS) {
+            Text(name)
+                .font(Typography.controlText)
+                .foregroundStyle(.secondary)
+                .frame(width: Tokens.clickNameWidth, alignment: .leading)
+            Group {
+                if let item {
+                    file(item.name, remove: { sound.clear(part) }, removeName: Copy.clickRemove(name))
+                } else if part == .accent, sound.choice.beat != nil {
+                    own(Copy.clickBeat) { shiftStepper }
+                        .onDisappear { shiftRefused = false }
+                } else {
+                    own(Copy.clickDefault) { noteStepper(part, noteName, refused: refused) }
+                        // Gone with a file in its place: a refused note goes with it.
+                        .onDisappear { refused.wrappedValue = false }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button { sound.chooseFile(part) } label: {
+                // As wide as the wider of the two words: the buttons of the two rows are the same.
+                ZStack {
+                    Text(Copy.clickLoad).opacity(item == nil ? 1 : 0)
+                    Text(Copy.clickChange).opacity(item == nil ? 0 : 1)
+                }
+                .font(Typography.controlText)
+                .fixedSize()
+                .padding(.horizontal, Tokens.spaceS)
+                .controlCapsule()
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel((item == nil ? Copy.clickLoad : Copy.clickChange) + " " + name)
+        }
+    }
+
+    private func file(_ name: String, remove: @escaping () -> Void, removeName: String) -> some View {
+        HStack(spacing: Tokens.spaceXS) {
+            Text(name)
+                .font(Typography.controlValue)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(name)
+            Spacer(minLength: 0)
+            Button(action: remove) {
+                Image(systemName: "xmark")
+                    .font(Typography.controlArrow)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20, height: Tokens.controlHeight)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(removeName)
+        }
+    }
+
+    /// A sound without a file, and what can be changed of it.
+    private func own(_ name: String, @ViewBuilder control: () -> some View) -> some View {
+        HStack(spacing: Tokens.spaceS) {
+            Text(name)
+                .font(Typography.controlText)
+                .fixedSize()
+            Spacer(minLength: 0)
+            control()
+                .frame(width: Tokens.clickNoteWidth)
+        }
+    }
+
+    private func noteStepper(_ part: ClickSoundModel.Part, _ name: String, refused: Binding<Bool>) -> some View {
+        let note = notes[part]
+        return CapsuleStepper(label: name, value: note, format: Copy.clickNote, parse: { ClickPitch(typed: $0) },
+                              spoken: Copy.clickNote, suffix: nil, canRaise: note.canRaise, canLower: note.canLower,
+                              onRaise: { onNote(part, note.raised()) },
+                              onLower: { onNote(part, note.lowered()) },
+                              onSet: { onNote(part, $0) }, refused: refused, plain: true)
+    }
+
+    private var shiftStepper: some View {
+        let shift = Transpose(semitones: sound.choice.accentSemitones)
+        return CapsuleStepper(label: Copy.clickAccentShift, value: shift, format: Copy.transposeValue,
+                              parse: { Transpose(typed: $0) }, spoken: Copy.transposeSpoken, suffix: nil,
+                              canRaise: shift.canRaise, canLower: shift.canLower,
+                              onRaise: { sound.setAccentShift(shift.raised()) },
+                              onLower: { sound.setAccentShift(shift.lowered()) },
+                              onSet: { sound.setAccentShift($0) }, refused: $shiftRefused, plain: true)
     }
 }
 
@@ -298,7 +475,7 @@ private extension View {
     }
 }
 
-/// `− value +`. A nil-able arrow at the end of the range greys out and stops.
+/// `− value +`, in the capsule or, with `plain`, bare: a value to touch up beside a button. A nil-able arrow at the end of the range greys out and stops.
 private struct CapsuleStepper<Value: Equatable>: View {
     let label: String
     let value: Value
@@ -312,6 +489,7 @@ private struct CapsuleStepper<Value: Equatable>: View {
     let onLower: () -> Void
     let onSet: (Value) -> Void
     @Binding var refused: Bool
+    var plain = false
 
     @State private var text = ""
     /// What the panel last wrote in the field: only a different text is an edit to apply.
@@ -324,7 +502,7 @@ private struct CapsuleStepper<Value: Equatable>: View {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 TextField("", text: $text)
                     .textFieldStyle(.plain)
-                    .font(Typography.controlValue)
+                    .font(plain ? Typography.controlPlainValue : Typography.controlValue)
                     .multilineTextAlignment(suffix == nil ? .center : .trailing)
                     .frame(width: suffix == nil ? nil : 40)
                     .focused($editing)
@@ -359,7 +537,7 @@ private struct CapsuleStepper<Value: Equatable>: View {
             .frame(maxWidth: .infinity)
             arrow("plus", Copy.raise, enabled: canRaise, action: onRaise)
         }
-        .controlCapsule()
+        .modifier(StepperShape(plain: plain))
         .onAppear { show(value) }
         // The arrows, a new engine, a new clip: the field follows unless typing.
         .onChange(of: value) { _, now in
@@ -370,8 +548,9 @@ private struct CapsuleStepper<Value: Equatable>: View {
     private func arrow(_ symbol: String, _ name: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button { step(action) } label: {
             Image(systemName: symbol)
-                .font(Typography.controlArrow)
-                .frame(width: Tokens.controlHeight, height: Tokens.controlHeight)
+                .font(plain ? Typography.controlChevron : Typography.controlArrow)
+                .foregroundStyle(plain ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                .frame(width: plain ? Tokens.plainArrowWidth : Tokens.controlHeight, height: Tokens.controlHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -412,6 +591,18 @@ private struct CapsuleStepper<Value: Equatable>: View {
     private func show(_ value: Value) {
         shown = format(value)
         text = shown
+    }
+}
+
+private struct StepperShape: ViewModifier {
+    let plain: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if plain {
+            content.frame(height: Tokens.controlHeight)
+        } else {
+            content.controlCapsule()
+        }
     }
 }
 

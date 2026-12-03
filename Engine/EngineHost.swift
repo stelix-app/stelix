@@ -88,6 +88,10 @@ final class EngineHost: Sendable {
                 // Like the mix: Live and Studio never live in the same engine, the one not active keeps only the value.
                 live.setClickMeter(meter)
                 player.setClickMeter(meter)
+            case .setClickSound(let files):
+                let sound = ClickSound(settings: files)
+                live.setClickSound(sound)
+                player.setClickSound(sound)
             case .shutdown:
                 exitOnce()
             case .startRecording:

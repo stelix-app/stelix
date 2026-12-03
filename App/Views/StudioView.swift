@@ -210,7 +210,9 @@ struct StudioView: View {
                                           onAccent: { studio.setAccent($0) },
                                           onAuto: { studio.setClickManual(false, result: result) },
                                           onStep: { studio.stepClickBPM(up: $0, result: result) },
-                                          onBPM: { studio.setClickBPM(heard: $0) })
+                                          onBPM: { studio.setClickBPM(heard: $0) },
+                                          sound: studio.clickSound, notes: studio.session.clickSound.notes,
+                                          onNote: { studio.setClickNote($0, $1) })
                         }
                     }
                     AnalysisNotice()

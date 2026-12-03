@@ -15,15 +15,16 @@ import Foundation
 /// At another speed the player does not stretch this file, which would smear the clicks: it
 /// plays `sound(accent:sampleRate:factor:)` on each `Hit` through a varispeed (`StudioGraph`).
 public enum ClickTrack {
-    /// A pure sine, 1000 and 1600 Hz (a sine pushed towards a square was sour, 1500 and 2200 Hz
-    /// sounded worse), loud: 0.9 and 1.0 instead of 0.5 and 0.7, and a little longer.
-    static let toneFrequency = 1_000.0
-    static let accentFrequency = 1_600.0
+    /// A pure sine at the note's frequency (a sine pushed towards a square was sour), loud: 0.9 and 1.0 instead of 0.5
+    /// and 0.7, and a little longer.
+    static let toneFrequency = ClickPitch.beat.frequency
     static let toneAmplitude: Float = 0.9
     static let accentAmplitude: Float = 1.0
     /// The envelope's time constant: about −43 dB at the click's end.
     static let decaySeconds = 0.01
     static let lengthSeconds = 0.05
+    /// A lower note decays in this many of its cycles: in fewer its pitch is not heard, only a thump.
+    static let decayCycles = 6.0
     /// A bar this close to a beat makes it the first of the bar.
     static let barTolerance = 0.03
 
@@ -181,12 +182,14 @@ public enum ClickTrack {
     }
 
     /// One click, mono, to be played at `factor` (a varispeed at that rate): its pitch and length come out
-    /// the same at any speed. At 1, the click of the file.
-    public static func sound(accent: Bool, sampleRate: Double, factor: Double = 1) -> [Float] {
-        let frequency = (accent ? accentFrequency : toneFrequency) / factor
+    /// the same at any speed. At 1, the click of the file. Without a `note`, the usual one.
+    public static func sound(accent: Bool, sampleRate: Double, factor: Double = 1, note: ClickPitch? = nil) -> [Float] {
+        let note = note ?? (accent ? .accent : .beat)
+        let frequency = note.frequency / factor
         let amplitude = accent ? accentAmplitude : toneAmplitude
-        let decay = decaySeconds * factor
-        return (0..<Int((lengthSeconds * factor * sampleRate).rounded())).map { i in
+        let longer = max(1, decayCycles / note.frequency / decaySeconds)
+        let decay = decaySeconds * longer * factor
+        return (0..<Int((lengthSeconds * longer * factor * sampleRate).rounded())).map { i in
             let t = Double(i) / sampleRate
             return amplitude * Float(sin(2 * .pi * frequency * t) * exp(-t / decay))
         }
@@ -204,15 +207,17 @@ public enum ClickTrack {
         render(hits(beats: beats, bars: bars, sampleRate: sampleRate), frames: frames, sampleRate: sampleRate)
     }
 
-    /// Planar stereo, `frames` per channel, with a click at each of `hits` (in order).
-    public static func render(_ hits: [Hit], frames: Int, sampleRate: Double) -> [Float] {
+    /// Planar stereo, `frames` per channel, with a click at each of `hits` (in order); each one closes the one before
+    /// (`audible`).
+    public static func render(_ hits: [Hit], frames: Int, sampleRate: Double, sound: ClickSound = .standard) -> [Float] {
         var planar = [Float](repeating: 0, count: max(0, frames) * 2)
         guard frames > 0 else { return planar }
-        let tone = sound(accent: false, sampleRate: sampleRate)
-        let accent = sound(accent: true, sampleRate: sampleRate)
-        for hit in hits where hit.frame >= 0 {
+        let sounds = sound.sounds(sampleRate: sampleRate)
+        for (index, hit) in hits.enumerated() where hit.frame >= 0 {
             guard hit.frame < frames else { break }
-            let click = hit.accent ? accent : tone
+            let whole = hit.accent ? sounds.accent : sounds.tone
+            let gap = index + 1 < hits.count ? hits[index + 1].frame - hit.frame : nil
+            let click = closed(whole, at: audible(whole.count, before: gap, sampleRate: sampleRate), sampleRate: sampleRate)
             for i in 0..<min(click.count, frames - hit.frame) {
                 planar[hit.frame + i] += click[i]
                 planar[frames + hit.frame + i] += click[i]

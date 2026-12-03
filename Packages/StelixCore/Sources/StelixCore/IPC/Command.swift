@@ -35,6 +35,9 @@ public enum Command: Codable, Sendable, Equatable {
     /// How the click counts: its meter (Apple's, or typed), its tempo (Auto, Apple's beats, or a Manual BPM) and its
     /// accent. For the mode the engine runs: the Studio player's click or the Live's.
     case setClickMeter(ClickMeter)
+    /// The user's sounds for the click, by the path of their prepared copies; none: Stelix's own. Kept by the engine, for
+    /// the mode it runs and every clip.
+    case setClickSound(ClickSoundSettings)
     /// A new Studio engine goes on with the key windows of the stems in `folder` that `done` does not have,
     /// from their source at `path` (`KeyScan`).
     case scanKeys(path: String, folder: String, done: KeyScan?)

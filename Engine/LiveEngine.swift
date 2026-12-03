@@ -84,6 +84,8 @@ final class LiveEngine: @unchecked Sendable {
     /// The transpose asked by the app; every new pipeline is born with it. Back to 0 at every start.
     private var transpose = Transpose.off
 
+    private var clickSound = ClickSound.standard
+
     static let fadeSeconds = 0.040
     private static let monitorInterval = DispatchTimeInterval.milliseconds(50)
     private static let statsInterval = 0.25
@@ -175,6 +177,14 @@ final class LiveEngine: @unchecked Sendable {
     /// The click's meter, typed tempo and accent; kept for the next start too.
     func setClickMeter(_ meter: ClickMeter) {
         control.async { [self] in tempo?.setClickMeter(meter) }
+    }
+
+    /// The click's sound, from its next click; kept for every pipeline to come.
+    func setClickSound(_ sound: ClickSound) {
+        control.async { [self] in
+            clickSound = sound
+            pipeline?.clickTrack.setSound(sound)
+        }
     }
 
     func setTelemetry(_ on: Bool) {
@@ -407,7 +417,7 @@ final class LiveEngine: @unchecked Sendable {
         }
         let tap = try SystemTap(mute: .mutedWhenTapped)
         let timing = LiveTiming(level: level, schedule: schedule, deviceRate: tap.format.sampleRate)
-        let pipeline = LivePipeline(tap: tap, timing: timing, model: model)
+        let pipeline = LivePipeline(tap: tap, timing: timing, model: model, clickSound: clickSound)
         pipeline.mixer.apply(mix)
         // A rebuild (output, level, a slower Mac) keeps the transpose: the master starts at 0 anyway.
         if !transpose.isOff, let chain = makeChain(for: pipeline, semitones: transpose.semitones) {
@@ -709,7 +719,7 @@ final class LivePipeline: @unchecked Sendable {
 
     /// The ring holds 12 s: the model windows are 7.8 s. The timeline holds 10 s, above the
     /// longest delay plus one hop (`LiveSchedule.maxDelay`: 5 s, with a hop of at most 2.5 s).
-    init(tap: SystemTap, timing: LiveTiming, model: SeparationModel) {
+    init(tap: SystemTap, timing: LiveTiming, model: SeparationModel, clickSound: ClickSound) {
         let rate = tap.format.sampleRate
         self.tap = tap
         self.timing = timing
@@ -717,7 +727,7 @@ final class LivePipeline: @unchecked Sendable {
         ring = SPSCRingBuffer(channels: tap.format.inputChannels, capacityFrames: Int(rate * 12))
         timeline = StemTimeline(stems: model.stems.count, channels: 2, capacityFrames: Int(rate * 10))
         mixer = StemMixer(stems: model.stems + [.click], sampleRate: rate)
-        clickTrack = LiveClickTrack(sampleRate: rate)
+        clickTrack = LiveClickTrack(sampleRate: rate, sound: clickSound)
         state = RenderState(stems: model.stems.count + 1, maxFrames: 4096, captureFrames: Int(rate * Self.captureSeconds))
         worker = SeparationWorker(ring: ring, timeline: timeline, timing: timing, model: model)
         drumsIndex = model.stems.firstIndex(of: .drums)

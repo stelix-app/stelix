@@ -42,6 +42,8 @@ final class StudioPlayer: @unchecked Sendable {
     /// `StemsResult.eighths` of the loaded stems.
     private var eighths: Int?
     private var bars: [Double]?
+    /// Kept for the stems still to come.
+    private var clickSound = ClickSound.standard
     private var telemetry = false
     private var timer: DispatchSourceTimer?
     private var ticks = 0
@@ -155,15 +157,28 @@ final class StudioPlayer: @unchecked Sendable {
                                                          duration: Double(graph.lengthFrames) / sampleRate,
                                                          sampleRate: sampleRate, eighths: eighths),
                                          accented: meter.accent)
-            guard playing, others else { return }
-            fadeOut()
-            let here = position
-            graph.stop()
-            playing = false
-            startFrame = here
-            play()
-            emitState()
+            if others { restartClicks() }
         }
+    }
+
+    /// The click's sound, for these stems and the next ones. Playing, a short restart from the same point.
+    func setClickSound(_ sound: ClickSound) {
+        queue.async { [self] in
+            clickSound = sound
+            if graph?.setClickSound(sound) == true { restartClicks() }
+        }
+    }
+
+    /// Playing, schedules again from the same point: the node plays clicks scheduled ahead.
+    private func restartClicks() {
+        guard playing, let graph else { return }
+        fadeOut()
+        let here = position
+        graph.stop()
+        playing = false
+        startFrame = here
+        play()
+        emitState()
     }
 
     /// Stops the engine, applies `change` to the graph, starts again from the same point, playing if it was.
@@ -210,7 +225,7 @@ final class StudioPlayer: @unchecked Sendable {
         bars = result.bars
         eighths = result.eighths
         let clicks = ClickTrack.hits(beats: beats, bars: bars, sampleRate: files[.click]?.processingFormat.sampleRate ?? 44_100)
-        let graph = try StudioGraph(engine: engine, files: files, clicks: clicks)
+        let graph = try StudioGraph(engine: engine, files: files, clicks: clicks, clickSound: clickSound)
         let length = graph.lengthFrames
         sampleRate = graph.sampleRate
         self.graph = graph

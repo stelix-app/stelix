@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Gabriele Carsana. See the NOTICE file for the additional terms.
 
+import Foundation
 import Testing
 @testable import StelixCore
 
@@ -93,6 +94,87 @@ struct LiveClickTrackTests {
         track.publish((0..<(LiveClickTrack.capacity + 10)).map { Click(frame: Int64($0) * 4800, accent: false) })
         let onsets = Self.onsets(Self.render(track, frames: (LiveClickTrack.capacity + 10) * 4800).left)
         #expect(onsets.count == LiveClickTrack.capacity)
+    }
+
+    // MARK: - A sound of the user's
+
+    /// A loud start and a low steady tail of 300 ms.
+    static let long = ClickSound(beat: ClickSample(samples: (0..<Int(0.3 * ClickSample.sampleRate)).map { i in
+        let wave = Float(sin(2 * Double.pi * 900 * Double(i) / ClickSample.sampleRate))
+        return i < 200 ? wave : wave * 0.1
+    }), accent: nil)
+
+    static func starts(_ samples: [Float]) -> [Int] {
+        var starts: [Int] = []
+        for f in samples.indices where abs(samples[f]) > 0.4 && f - (starts.last ?? -100_000) > 2400 { starts.append(f) }
+        return starts
+    }
+
+    @Test func aSoundOfTheUsersIsHeard() {
+        let track = LiveClickTrack(sampleRate: Self.rate, sound: Self.long)
+        track.publish([Click(frame: 1000, accent: true), Click(frame: 25_000, accent: false)])
+        let out = Self.render(track, frames: 50_000)
+        let sounds = Self.long.sounds(sampleRate: Self.rate)
+        #expect(Array(out.left[1000..<(1000 + sounds.accent.count)]) == sounds.accent)
+        #expect(Array(out.left[25_000..<(25_000 + sounds.tone.count)]) == sounds.tone)
+    }
+
+    /// Clicks closer than their sound lasts: every one starts, the one before fades out under it.
+    @Test func aClickClosesTheOneBefore() {
+        let track = LiveClickTrack(sampleRate: Self.rate, sound: Self.long)
+        let step = 7200
+        track.publish((0..<10).map { Click(frame: Int64($0 * step + 500), accent: false) })
+        let out = Self.render(track, frames: 10 * step + 20_000)
+        let tone = Self.long.sounds(sampleRate: Self.rate).tone
+        let fade = Int(ClickTrack.closingSeconds * Self.rate)
+        #expect(Self.starts(out.left).count == 10)
+        for index in 1..<10 {
+            let at = index * step + 500
+            // Past the fade the new click is alone; before it, the old one ends under it without a jump.
+            #expect(Array(out.left[(at + fade)..<(at + step)]) == Array(tone[fade..<step]))
+            #expect(abs(out.left[at - 1] + out.left[at + 1] - 2 * out.left[at]) < 0.2)
+        }
+        #expect(Array(out.left[(9 * step + 500 + fade)..<(9 * step + 500 + tone.count)]) == Array(tone[fade...]))
+    }
+
+    /// The same click planned again a few frames off, in the middle of a long sound, is not played twice; the next
+    /// one, a whole beat later, is.
+    @Test func aLongClickPlannedAgainIsNotPlayedTwice() {
+        let track = LiveClickTrack(sampleRate: Self.rate, sound: Self.long)
+        track.publish([Click(frame: 1000, accent: false), Click(frame: 13_000, accent: false)])
+        let out = Self.render(track, frames: 40_000, block: 256) { blockStart in
+            if blockStart == 1024 { track.publish([Click(frame: 2000, accent: false), Click(frame: 8200, accent: false)]) }
+        }
+        #expect(Self.starts(out.left).count == 2)
+        #expect(abs(Self.starts(out.left)[1] - 8200) < 100)
+    }
+
+    /// Another sound while the Live plays: the click sounding ends as it began, the next one has the new sound.
+    @Test func anotherSoundIsHeardFromTheNextClick() {
+        let track = LiveClickTrack(sampleRate: Self.rate)
+        track.publish([Click(frame: 1000, accent: false), Click(frame: 20_000, accent: false), Click(frame: 50_000, accent: false)])
+        let own = ClickTrack.sound(accent: false, sampleRate: Self.rate), tone = Self.long.sounds(sampleRate: Self.rate).tone
+        let out = Self.render(track, frames: 70_000) { blockStart in
+            if blockStart == 1536 { track.setSound(Self.long) }
+            if blockStart == 30_208 { track.setSound(.standard) }
+        }
+        #expect(Array(out.left[1000..<(1000 + own.count)]) == own)
+        #expect(Array(out.left[20_000..<(20_000 + tone.count)]) == tone)
+        #expect(Array(out.left[50_000..<(50_000 + own.count)]) == own)
+    }
+
+    /// Two changes within one sound: the second waits for the bank the sound plays from, and with nothing to wait for
+    /// (no IOProc) it goes through.
+    @Test func twoChangesWithinASoundGoThrough() {
+        let track = LiveClickTrack(sampleRate: Self.rate, sound: Self.long)
+        track.publish([Click(frame: 0, accent: false), Click(frame: 30_000, accent: false)])
+        _ = Self.render(track, frames: 1000)
+        let other = ClickSound(beat: ClickSample(samples: ClickSampleTests.hit(amplitude: 1)), accent: nil)
+        track.setSound(other)
+        track.setSound(.standard)
+        let out = Self.render(track, from: 29_000, frames: 5000)
+        let own = ClickTrack.sound(accent: false, sampleRate: Self.rate)
+        #expect(Array(out.left[1000..<(1000 + own.count)]) == own)
     }
 
     // MARK: - In the mixer

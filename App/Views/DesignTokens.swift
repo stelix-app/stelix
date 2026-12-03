@@ -27,6 +27,14 @@ enum Tokens {
     static let radiusControls: CGFloat = 16
     static let controlHeight: CGFloat = 28
     static let controlLabelHeight: CGFloat = 14
+    /// The click's tabs, and the rows of its sound: two and a line under them are as tall as the rhythm.
+    static let clickHeight: CGFloat = 74
+    static let clickRowGap: CGFloat = 2
+    static let clickTabHeight: CGFloat = 16
+    static let clickTabWidth: CGFloat = 46
+    static let clickNameWidth: CGFloat = 48
+    static let clickNoteWidth: CGFloat = 88
+    static let plainArrowWidth: CGFloat = 20
 }
 
 enum Typography {
@@ -42,6 +50,7 @@ enum Typography {
     /// The "Controls" box: a control's name above it, its value, the click's group name and the accent's line.
     static let controlLabel = Font.subheadline
     static let controlValue = Font.body.weight(.semibold).monospacedDigit()
+    static let controlPlainValue = Font.callout.monospacedDigit()
     static let controlSuffix = Font.caption.weight(.medium)
     static let controlArrow = Font.system(size: 11, weight: .semibold)
     static let controlChevron = Font.system(size: 9, weight: .semibold)

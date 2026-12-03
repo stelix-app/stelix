@@ -113,11 +113,17 @@ import UniformTypeIdentifiers
     @ObservationIgnored private var cancelCount = 0
     static let cancelTimeout = 5.0
 
-    init(defaults: UserDefaults = .standard) {
+    let clickSound: ClickSoundModel
+    @ObservationIgnored private let noteSender = ClickNoteSender()
+
+    init(defaults: UserDefaults = .standard, clickSound: ClickSoundModel) {
         self.defaults = defaults
+        self.clickSound = clickSound
         capturePermission = CapturePermissionMemory(defaults: defaults)
         level = StudioLevel.initial(stored: defaults.string(forKey: Self.levelKey))
         mix = .allOn(Stem.studio)
+        let files = clickSound.settings(ClickNotes())
+        session.setClickFiles(beat: files.beat, accent: files.accent, accentSemitones: files.accentSemitones)
     }
 
     // MARK: - View commands
@@ -369,6 +375,29 @@ import UniformTypeIdentifiers
         return peaks
     }
 
+    /// The note of Stelix's own click.
+    func setClickNote(_ part: ClickSoundModel.Part, _ note: ClickPitch) {
+        var notes = session.clickSound.notes
+        notes[part] = note
+        guard !session.setClickNotes(notes).isEmpty else { return }
+        sendClickSoundSoon()
+    }
+
+    private func sendClickSoundSoon() {
+        noteSender.schedule { [weak self] in
+            guard let self, self.controller?.selected == .studio else { return }
+            self.controller?.send(.setClickSound(self.session.clickSound))
+        }
+    }
+
+    /// The user's sounds have changed.
+    func clickFilesChanged(soon: Bool) {
+        let files = clickSound.settings(ClickNotes())
+        let commands = session.setClickFiles(beat: files.beat, accent: files.accent, accentSemitones: files.accentSemitones)
+        guard controller?.selected == .studio, !commands.isEmpty else { return }
+        if soon { sendClickSoundSoon() } else { send(commands) }
+    }
+
     @ObservationIgnored private var clickPeaksCache: (folder: String, meter: ClickMeter, peaks: [Float])?
 
     func apply(_ preset: Preset) {
@@ -401,6 +430,8 @@ import UniformTypeIdentifiers
         let transpose = session.transpose
         let speed = session.speed
         let clickMeter = session.clickMeter
+        let clickSettings = session.clickSound
+        let soundName = SavedFileName.sound(clickSound.choice, notes: session.clickSound.notes, accent: clickMeter.accent)
         let cancel = SaveCancel()
         saveCancel = cancel
         saveProgress = transpose.isOff && speed.isNormal ? nil : 0
@@ -420,7 +451,8 @@ import UniformTypeIdentifiers
         let noAccent = Copy.savedNoAccentTag
         let names = Dictionary(uniqueKeysWithValues: Stem.allCases.map {
             ($0, SavedFileName.name(Copy.savedFileName($0), stem: $0, transpose: transpose, speed: speed,
-                                    clickMeter: clickMeter, heardBPM: heardBPM, noAccent: noAccent))
+                                    clickMeter: clickMeter, heardBPM: heardBPM, noAccent: noAccent,
+                                    clickSound: soundName))
         })
         let folder = session.stemsFolder.map { URL(fileURLWithPath: $0, isDirectory: true) }
         let recordingName = Copy.savedRecordingFileName
@@ -439,7 +471,8 @@ import UniformTypeIdentifiers
                     return .success(try StemSaver.save(result, recording: recording, sourceName: sourceName, date: date,
                                                        names: { names[$0] ?? $0.fileName }, recordingName: recordingName,
                                                        provenance: provenance, transpose: transpose, speed: speed,
-                                                       clickMeter: clickMeter, into: folder, cancel: cancel,
+                                                       clickMeter: clickMeter, clickSound: ClickSound(settings: clickSettings),
+                                                       into: folder, cancel: cancel,
                                                        progress: progress))
                 } catch is CancellationError {
                     return nil
@@ -457,7 +490,8 @@ import UniformTypeIdentifiers
             guard self.session.result == result else { return }
             switch saved {
             case .success(let folder):
-                self.session.markSaved(folder.path, transpose: transpose, speed: speed, clickMeter: clickMeter)
+                self.session.markSaved(folder.path, transpose: transpose, speed: speed, clickMeter: clickMeter,
+                                        clickSound: clickSettings)
             case .failure(let failure): self.session.fail(failure.message)
             }
         }
@@ -502,7 +536,7 @@ import UniformTypeIdentifiers
         session.engineStopped(keepingPlayRequest: controller?.selected == .studio)
         if let result = session.result,
            !result.files.values.allSatisfy({ FileManager.default.fileExists(atPath: $0) }) {
-            session = StudioSession()
+            session.forgetStems()
         }
         levels = [:]
         changingModel = false
@@ -571,10 +605,11 @@ import UniformTypeIdentifiers
     private func forgetStems() {
         if controller?.selected == .studio, controller?.phase == .active {
             controller?.send(.clearStudio)
+            send(session.forgetStems())
         } else {
             clearScratch()
+            session.forgetStems()
         }
-        session = StudioSession()
         levels = [:]
         changingModel = false
         pendingLevel = nil

@@ -179,6 +179,47 @@ enum Copy {
     static var meterOther: String { String(localized: "meter.other", defaultValue: "Other meter…") }
     /// The switch that turns the accent on the first click of the bar on and off.
     static var meterAccent: String { String(localized: "meter.accent", defaultValue: "Accent") }
+    /// The two tabs by "Click": meter, tempo and accent, or the sound of the beat and of the accent (`meterAccent`).
+    static var clickRhythm: String { String(localized: "clickSound.rhythm", defaultValue: "Rhythm") }
+    static var clickSound: String { String(localized: "clickSound.title", defaultValue: "Sound") }
+    static var clickBeat: String { String(localized: "clickSound.beat", defaultValue: "Beat") }
+    /// Stelix's own sound.
+    static var clickDefault: String { String(localized: "clickSound.default", defaultValue: "Default") }
+    /// For VoiceOver, on the semitones of the accent made from the beat's file (`clickBeat`).
+    static var clickAccentShift: String { String(localized: "clickSound.accentShift", defaultValue: "Accent pitch") }
+    /// "C5", with the sharp sign: the same in every language, like the key.
+    static func clickNote(_ note: ClickPitch) -> String { note.name.replacing("#", with: "\u{266F}") }
+    /// For VoiceOver, on the notes' fields.
+    static var clickBeatNote: String { String(localized: "clickSound.beatNote", defaultValue: "Beat note") }
+    static var clickAccentNote: String { String(localized: "clickSound.accentNote", defaultValue: "Accent note") }
+    /// Under the rows after a note a field refuses.
+    static var clickNoteRange: String {
+        let low = clickNote(ClickPitch(midi: ClickPitch.range.lowerBound))
+        let high = clickNote(ClickPitch(midi: ClickPitch.range.upperBound))
+        let example = clickNote(ClickPitch(midi: 73))
+        return String(localized: "clickSound.noteRange", defaultValue: "From \(low) to \(high), for example \(example)")
+    }
+    static var clickLoad: String { String(localized: "clickSound.load", defaultValue: "Load…") }
+    static var clickChange: String { String(localized: "clickSound.change", defaultValue: "Change…") }
+    /// For VoiceOver, on the × of a row: "Remove the file: Beat".
+    static func clickRemove(_ row: String) -> String {
+        String(localized: "clickSound.remove", defaultValue: "Remove the file: \(row)")
+    }
+    static var clickCut: String {
+        let seconds = ClickSample.maxSeconds.formatted(.number.precision(.fractionLength(1)))
+        return String(localized: "clickSound.cut", defaultValue: "The first \(seconds) seconds of the sound are used.")
+    }
+    static func clickProblem(_ problem: ClickSample.Problem) -> String {
+        switch problem {
+        case .tooLong:
+            let seconds = String(Int(ClickSample.maxFileSeconds))
+            return String(localized: "clickSound.tooLong", defaultValue: "Too long: choose a file of up to \(seconds) seconds.")
+        case .silent: return String(localized: "clickSound.silent", defaultValue: "There's no sound in this file.")
+        case .tooShort: return String(localized: "clickSound.tooShort", defaultValue: "The sound in this file is too short.")
+        case .unreadable: return errorFileNoAccess
+        case .notSaved: return String(localized: "clickSound.notSaved", defaultValue: "Can't save this sound.")
+        }
+    }
     /// For VoiceOver, on the two fields.
     static var meterBeats: String { String(localized: "meter.beats", defaultValue: "Beats per bar") }
     static var meterUnit: String { String(localized: "meter.unit", defaultValue: "Beat unit") }

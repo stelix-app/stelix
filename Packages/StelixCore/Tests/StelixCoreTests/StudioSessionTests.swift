@@ -1190,4 +1190,124 @@ struct StudioSessionTests {
             return false
         })
     }
+
+    // MARK: The click's sound
+
+    private static let low = ClickNotes(beat: ClickPitch(midi: 60), accent: ClickPitch(midi: 72))
+
+    /// The session with stems, the user's sound for the beat and other notes.
+    private static func withSound() -> StudioSession {
+        var session = ready()
+        _ = session.setClickFiles(beat: "/s/beat.wav", accent: nil)
+        _ = session.setClickNotes(low)
+        return session
+    }
+
+    /// Another sound, or other notes, is another save of the click, in the same folder.
+    @Test func anotherClickSoundIsAnotherSave() {
+        var session = Self.ready()
+        session.markSaved("/m/a")
+        #expect(session.savedFolder == "/m/a")
+        _ = session.setClickFiles(beat: "/s/beat.wav", accent: nil)
+        #expect(session.savedFolder == nil && session.canSave)
+        session.markSaved("/m/a")
+        _ = session.setClickNotes(Self.low)
+        #expect(session.savedFolder == nil && session.canSave)
+        session.markSaved("/m/a")
+        #expect(!session.canSave)
+        _ = session.setClickFiles(beat: nil, accent: nil)
+        _ = session.setClickNotes(ClickNotes())
+        #expect(session.savedFolder == "/m/a")
+    }
+
+    @Test func theSaveKeepsTheSoundItStartedWith() {
+        var session = Self.ready()
+        _ = session.setClickNotes(Self.low)
+        session.markSaved("/m/a", clickSound: ClickSoundSettings())
+        #expect(session.savedFolder == nil)
+        _ = session.setClickNotes(ClickNotes())
+        #expect(session.savedFolder == "/m/a")
+    }
+
+    @Test func soundAndNotesGoToTheEngineTogether() {
+        var session = Self.ready()
+        #expect(session.setClickNotes(Self.low) == [.setClickSound(ClickSoundSettings(notes: Self.low))])
+        #expect(session.setClickNotes(Self.low) == [])
+        #expect(session.setClickFiles(beat: "/s/beat.wav", accent: "/s/accent.wav")
+            == [.setClickSound(ClickSoundSettings(beat: "/s/beat.wav", accent: "/s/accent.wav", notes: Self.low))])
+    }
+
+    /// The semitones of the accent made from the beat's file go and stay with it.
+    @Test func theSemitonesGoWithTheFiles() {
+        var session = Self.ready()
+        _ = session.setClickFiles(beat: "/s/beat.wav", accent: nil)
+        session.markSaved("/m/a")
+        let moved = ClickSoundSettings(beat: "/s/beat.wav", accentSemitones: 3)
+        #expect(session.setClickFiles(beat: "/s/beat.wav", accent: nil, accentSemitones: 3) == [.setClickSound(moved)])
+        #expect(session.savedFolder == nil)
+        _ = session.load(path: "/m/b.mp3", level: .base)
+        _ = session.handle(.stemsReady(Self.result("/m/b")), level: .base)
+        #expect(session.clickSound == moved)
+    }
+
+    /// A new clip has the usual notes again; the user's files are the app's, and stay.
+    @Test func aNewClipResetsTheNotesAndKeepsTheFiles() {
+        var session = Self.withSound()
+        _ = session.load(path: "/m/b.mp3", level: .base)
+        // The player keeps the sound of the clip before: the reset is sent.
+        #expect(session.handle(.stemsReady(Self.result("/m/b")), level: .base)
+            == [.setClickSound(ClickSoundSettings(beat: "/s/beat.wav"))])
+        #expect(session.clickSound == ClickSoundSettings(beat: "/s/beat.wav"))
+    }
+
+    @Test func changeModelKeepsTheNotes() {
+        var session = Self.withSound()
+        _ = session.changeModel(to: .intermediate)
+        _ = session.handle(.stemsReady(Self.result("/m/a-int")), level: .base)
+        #expect(session.clickSound.notes == Self.low)
+    }
+
+    @Test func lostStemsResetTheNotes() {
+        var session = Self.withSound()
+        _ = session.handle(.failure(EngineFailure(.noStems)), level: .base)
+        #expect(session.clickSound == ClickSoundSettings(beat: "/s/beat.wav"))
+    }
+
+    /// The player that lost its stems still has their notes: the next clip sends the usual ones.
+    @Test func theClipAfterLostStemsSendsTheUsualNotes() {
+        var session = Self.withSound()
+        _ = session.handle(.failure(EngineFailure(.noStems)), level: .base)
+        _ = session.load(path: "/m/b.mp3", level: .base)
+        #expect(session.handle(.stemsReady(Self.result("/m/b")), level: .base)
+            .contains(.setClickSound(ClickSoundSettings(beat: "/s/beat.wav"))))
+    }
+
+    /// Forgotten with the panel closed, then a new clip: the usual notes.
+    @Test func forgottenStemsResetTheNotes() {
+        var session = Self.withSound()
+        _ = session.forgetStems()
+        #expect(session.clickSound == ClickSoundSettings(beat: "/s/beat.wav"))
+    }
+
+    /// Leaving the Studio and coming back, the clip is still open: its sound goes to the new engine before it plays.
+    @Test func aNewEngineGetsTheSound() throws {
+        var session = Self.withSound()
+        session.engineStopped()
+        #expect(session.setClickNotes(ClickNotes()) == [])
+        _ = session.setClickNotes(Self.low)
+        _ = session.play()
+        let commands = session.startCommands(mix: Self.mix, telemetry: false)
+        let sound = try #require(commands.firstIndex(of: .setClickSound(ClickSoundSettings(beat: "/s/beat.wav", notes: Self.low))))
+        #expect(sound < (try #require(commands.firstIndex(of: .player(.play)))))
+    }
+
+    /// Even with no clip yet: the first one must find the user's sound in its engine.
+    @Test func aNewEngineWithoutStemsGetsTheFiles() {
+        var session = StudioSession()
+        _ = session.setClickFiles(beat: "/s/beat.wav", accent: nil)
+        #expect(session.startCommands(mix: Self.mix, telemetry: false)
+            .contains(.setClickSound(ClickSoundSettings(beat: "/s/beat.wav"))))
+        var plain = StudioSession()
+        #expect(!plain.startCommands(mix: Self.mix, telemetry: false).contains(.setClickSound(ClickSoundSettings())))
+    }
 }

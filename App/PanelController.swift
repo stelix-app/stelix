@@ -41,6 +41,7 @@ final class RoundedClipView: NSView {
     private let studio: StudioViewModel
     private let settings: SettingsModel
     private let models: ModelsModel
+    private let clickSound: ClickSoundModel
     private let updates: UpdateCenter?
     /// The app's preferences (a separate domain in `--snapshot`), also for the views' `@AppStorage`.
     private let defaults: UserDefaults
@@ -56,7 +57,7 @@ final class RoundedClipView: NSView {
 
     var isVisible: Bool { hosting != nil }
 
-    /// True while the Studio file picker is open: click outside and Esc do not close
+    /// True while a file picker is open: click outside and Esc do not close
     /// the panel (Esc goes to the picker).
     var holdOpen = false
 
@@ -64,7 +65,7 @@ final class RoundedClipView: NSView {
     var plainBackground = false
 
     init(controller: ModeController, live: LiveViewModel, studio: StudioViewModel, settings: SettingsModel,
-         models: ModelsModel, updates: UpdateCenter?, defaults: UserDefaults) {
+         models: ModelsModel, clickSound: ClickSoundModel, updates: UpdateCenter?, defaults: UserDefaults) {
         self.defaults = defaults
         self.controller = controller
         self.updates = updates
@@ -72,6 +73,7 @@ final class RoundedClipView: NSView {
         self.studio = studio
         self.settings = settings
         self.models = models
+        self.clickSound = clickSound
     }
 
     /// - Parameter anchor: the menu bar icon's rectangle, in screen coordinates.
@@ -125,6 +127,7 @@ final class RoundedClipView: NSView {
         live.setPanelOpen(false)
         studio.setPanelOpen(false)
         settings.close()
+        clickSound.isOpen = false
         controller.panelClosed()
         onHide?()
     }

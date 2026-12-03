@@ -33,6 +33,10 @@ struct LineCodecTests {
         .setSpeed(percent: 150),
         .setClickMeter(.auto),
         .setClickMeter(ClickMeter(meter: Meter(beats: 11, unit: 16), bpm: 92.5)),
+        .setClickSound(ClickSoundSettings()),
+        .setClickSound(ClickSoundSettings(beat: "/s/beat.wav", accent: "/s/accent.wav")),
+        .setClickSound(ClickSoundSettings(notes: ClickNotes(beat: ClickPitch(midi: 60), accent: ClickPitch(midi: 72)))),
+        .setClickSound(ClickSoundSettings(beat: "/s/beat.wav", accentSemitones: -5)),
         .shutdown,
     ]
 

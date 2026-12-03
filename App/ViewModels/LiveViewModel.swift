@@ -94,8 +94,14 @@ import StelixCore
     @ObservationIgnored private var soloMemory = SoloMemory()
     @ObservationIgnored private var panelOpen = false
 
-    init(defaults: UserDefaults = .standard) {
+    let clickSound: ClickSoundModel
+    /// The notes of Stelix's own click: the usual ones each time Live starts.
+    private(set) var clickNotes = ClickNotes()
+    @ObservationIgnored private let noteSender = ClickNoteSender()
+
+    init(defaults: UserDefaults = .standard, clickSound: ClickSoundModel) {
         self.defaults = defaults
+        self.clickSound = clickSound
         capturePermission = CapturePermissionMemory(defaults: defaults)
         level = LiveLevel.initial(stored: defaults.string(forKey: Self.levelKey))
         mix = Self.storedMix(defaults) ?? StemMix.allOn(Stem.live).fitting(Self.tracks)
@@ -172,6 +178,33 @@ import StelixCore
         clickMeter = ClickMeter(meter: clickMeter.meter, bpm: clickMeter.bpm, accent: on)
     }
 
+    /// The note of Stelix's own click.
+    func setClickNote(_ part: ClickSoundModel.Part, _ note: ClickPitch) {
+        guard clickNotes[part] != note else { return }
+        clickNotes[part] = note
+        noteSender.schedule { [weak self] in self?.sendClickSound() }
+    }
+
+    /// The user's sounds have changed.
+    func clickFilesChanged(soon: Bool) {
+        if soon {
+            noteSender.schedule { [weak self] in self?.sendClickSound() }
+        } else {
+            sendClickSound()
+        }
+    }
+
+    private func sendClickSound() {
+        guard controller?.selected == .live else { return }
+        controller?.send(.setClickSound(clickSound.settings(clickNotes)))
+    }
+
+    /// For a new engine, which starts with Stelix's own sound at the usual notes.
+    private var clickSoundCommands: [Command] {
+        let settings = clickSound.settings(clickNotes)
+        return settings == ClickSoundSettings() ? [] : [.setClickSound(settings)]
+    }
+
     func selectLevel(_ level: LiveLevel) {
         self.level = level
     }
@@ -199,17 +232,18 @@ import StelixCore
     /// What a new Live engine receives first, read at the moment of starting: a click on the transpose while
     /// the engine started was not sent (`ModeController.send` drops it), so it goes with the start.
     var startCommands: [Command] {
-        [.startLive(level: level, mix: mix), .setClickMeter(clickMeter)]
+        [.startLive(level: level, mix: mix), .setClickMeter(clickMeter)] + clickSoundCommands
             + (transpose.isOff ? [] : [.setTranspose(semitones: transpose.semitones)])
     }
 
     /// A new engine is about to be born: nothing the old one said is valid anymore. Live starts with the click off, its
-    /// meter and tempo on Auto and the Controls box closed: opened by hand, it stays as it was left until Live ends, by
+    /// meter and tempo on Auto, its notes the usual ones and the Controls box closed: opened by hand, it stays as it was left until Live ends, by
     /// choice or for silence.
     func resetForNewEngine() {
         defaults.set(false, forKey: ControlsState.liveKey)
         mix = mix.withClickOff()
         clickMeter = clickMeter.withAutoMeterAndTempo()
+        clickNotes = ClickNotes()
         soloMemory.forget()
         phase = nil
         stats = nil

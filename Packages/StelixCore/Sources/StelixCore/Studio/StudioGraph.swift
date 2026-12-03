@@ -75,9 +75,16 @@ public final class StudioGraph {
     }()
     /// The clicks the click node plays; empty without beats: then it plays its file.
     private var clicks: [ClickTrack.Hit]
+    private var clickSound: ClickSound
     /// The sound of a click for the current speed and what the accent adds to it, made at the first scheduling at
-    /// that speed.
-    private var clickSounds: (factor: Double, tone: AVAudioPCMBuffer, accent: AVAudioPCMBuffer)?
+    /// that speed; as buffers by length, whole or closed by the next click (`ClickTrack.audible`).
+    private var clickSounds: ClickSounds?
+    private struct ClickSounds {
+        let factor: Double
+        let tone: [Float]
+        let accent: [Float]
+        var buffers: [Int: (tone: AVAudioPCMBuffer, accent: AVAudioPCMBuffer)] = [:]
+    }
     private let sumMixer = AVAudioMixerNode()
     private let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
         componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter,
@@ -85,8 +92,10 @@ public final class StudioGraph {
 
     /// Attaches a player node per stem file (the click's too) and connects them for 0 semitones. `clicks`: the
     /// clicks of the click file (`ClickTrack.hits`), played one by one at another speed.
-    public init(engine: AVAudioEngine, files: [Stem: AVAudioFile], clicks: [ClickTrack.Hit] = []) throws(EngineFailure) {
+    public init(engine: AVAudioEngine, files: [Stem: AVAudioFile], clicks: [ClickTrack.Hit] = [],
+                clickSound: ClickSound = .standard) throws(EngineFailure) {
         self.engine = engine
+        self.clickSound = clickSound
         self.files = files
         self.clicks = files[.click] == nil ? [] : clicks
         var nodes: [Stem: AVAudioPlayerNode] = [:]
@@ -176,11 +185,24 @@ public final class StudioGraph {
     @discardableResult
     public func setClicks(_ hits: [ClickTrack.Hit], accented: Bool = true) -> Bool {
         guard nodes[.click] != nil, !clicks.isEmpty, !hits.isEmpty else { return false }
-        accentMixer.volume = accented ? 1 : 0
+        accentMixer.volume = accented ? 1 : Self.accentOff
         guard hits != clicks else { return false }
         clicks = hits
         return true
     }
+
+    /// Another sound for the click: heard from the next `schedule(from:)`, `true` if there are clicks to schedule again.
+    @discardableResult
+    public func setClickSound(_ sound: ClickSound) -> Bool {
+        guard sound != clickSound else { return false }
+        clickSound = sound
+        clickSounds = nil
+        return nodes[.click] != nil && !clicks.isEmpty
+    }
+
+    /// The accent's volume when it is off: at 0 the mixer skips its input at once, a jump in the middle of a click; just
+    /// above, it ramps to it (about 25 ms). −140 dB.
+    private static let accentOff: Float = 1e-7
 
     /// The gain of a stem; of the click, with its accent.
     public func setVolume(_ volume: Float, of stem: Stem) {
@@ -247,23 +269,36 @@ public final class StudioGraph {
     }
 
     private func scheduleClicks(on node: AVAudioPlayerNode, from start: AVAudioFramePosition) {
-        guard let sounds = clickSounds(for: speed.factor) else { return }
         let shift = AVAudioFramePosition(shape == .stretched ? clickShiftFrames : 0)
         let end = AVAudioFramePosition(lengthFrames)
-        for hit in clicks where hit.frame >= start && hit.frame < end {
+        for (index, hit) in clicks.enumerated() where hit.frame >= start && hit.frame < end {
+            let gap = index + 1 < clicks.count ? clicks[index + 1].frame - hit.frame : nil
+            guard let sounds = clickBuffers(for: speed.factor, before: gap) else { continue }
             let at = AVAudioTime(sampleTime: AVAudioFramePosition(hit.frame) - start + shift, atRate: sampleRate)
             node.scheduleBuffer(sounds.tone, at: at, options: [], completionHandler: nil)
             if hit.accent { accentNode.scheduleBuffer(sounds.accent, at: at, options: [], completionHandler: nil) }
         }
     }
 
-    private func clickSounds(for factor: Double) -> (tone: AVAudioPCMBuffer, accent: AVAudioPCMBuffer)? {
-        if let sounds = clickSounds, sounds.factor == factor { return (sounds.tone, sounds.accent) }
-        let plain = ClickTrack.sound(accent: false, sampleRate: sampleRate, factor: factor)
-        let more = zip(ClickTrack.sound(accent: true, sampleRate: sampleRate, factor: factor), plain).map { $0 - $1 }
-        guard let format = files[.click]?.processingFormat, let tone = Self.buffer(plain, format: format),
-              let accent = Self.buffer(more, format: format) else { return nil }
-        clickSounds = (factor, tone, accent)
+    /// A click for the speed `factor`, closed if the next one comes `gap` frames later; `nil` if nothing of it is heard.
+    private func clickBuffers(for factor: Double, before gap: Int?) -> (tone: AVAudioPCMBuffer, accent: AVAudioPCMBuffer)? {
+        if clickSounds?.factor != factor {
+            let sounds = clickSound.sounds(sampleRate: sampleRate, factor: factor)
+            // As long as the longer one: the accent's node takes away what is left of the beat's tail.
+            let length = max(sounds.tone.count, sounds.accent.count)
+            func padded(_ sound: [Float]) -> [Float] { sound + [Float](repeating: 0, count: length - sound.count) }
+            let tone = padded(sounds.tone)
+            clickSounds = ClickSounds(factor: factor, tone: tone, accent: zip(padded(sounds.accent), tone).map { $0 - $1 })
+        }
+        guard let sounds = clickSounds, let format = files[.click]?.processingFormat else { return nil }
+        let length = ClickTrack.audible(sounds.tone.count, before: gap, sampleRate: sampleRate)
+        guard length > 0 else { return nil }
+        if let buffers = sounds.buffers[length] { return buffers }
+        func closed(_ sound: [Float]) -> AVAudioPCMBuffer? {
+            Self.buffer(ClickTrack.closed(sound, at: length, sampleRate: sampleRate), format: format)
+        }
+        guard let tone = closed(sounds.tone), let accent = closed(sounds.accent) else { return nil }
+        clickSounds?.buffers[length] = (tone, accent)
         return (tone, accent)
     }
 

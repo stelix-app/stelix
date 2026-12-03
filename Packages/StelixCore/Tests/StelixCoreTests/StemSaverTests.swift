@@ -199,4 +199,79 @@ struct StemSaverTests {
         #expect(!StemSaver.isOutOfSpace(CocoaError(.fileNoSuchFile)))
         #expect(!StemSaver.isOutOfSpace(NSError(domain: NSPOSIXErrorDomain, code: Int(EACCES))))
     }
+
+    // MARK: The click's sound
+
+    /// The fixture with a click of 2 s, a beat every half second.
+    private static func clickFixture() throws -> (base: URL, result: StemsResult, root: URL) {
+        let f = try fixture()
+        let url = URL(fileURLWithPath: f.result.folder).appending(path: Stem.click.fileName)
+        try StemFiles.writeWAV([Float](repeating: 0, count: 2 * 88_200), frames: 88_200, sampleRate: 44_100, to: url)
+        var files = f.result.files
+        files[.click] = url.path
+        let result = StemsResult(folder: f.result.folder, files: files, duration: 2, waveforms: [:],
+                                 beats: [0, 0.5, 1, 1.5], bars: [0])
+        return (f.base, result, f.root)
+    }
+
+    private static func wood(_ frequency: Double = 700) -> ClickSound {
+        ClickSound(beat: ClickSample(samples: ClickSampleTests.hit(seconds: 0.2, frequency: frequency, decay: 0.05, amplitude: 1)),
+                   accent: nil)
+    }
+
+    private static func left(_ url: URL) throws -> [Float] {
+        let audio = try AudioFileLoader.load(url)
+        return Array(audio.planarStereo[..<audio.frames])
+    }
+
+    @Test(arguments: [100, 50])
+    func theSavedClickHasTheUsersSound(percent: Int) throws {
+        let f = try Self.clickFixture()
+        defer { try? FileManager.default.removeItem(at: f.base) }
+        // The other stems are not audio: at another speed they would fail, and only the click is looked at.
+        var only = f.result
+        if percent != 100 { only = StemsResult(folder: f.result.folder, files: try Self.audible(f.result), duration: 2, waveforms: [:],
+                                               beats: f.result.beats, bars: f.result.bars) }
+        let folder = try StemSaver.save(only, recording: nil, sourceName: "a.mp3", root: f.root, date: Self.date(),
+                                        names: Self.english, recordingName: "recording.wav",
+                                        speed: Speed(percent: percent), clickSound: Self.wood())
+        let saved = try Self.left(folder.appending(path: "click.wav"))
+        let sounds = Self.wood().sounds(sampleRate: 44_100)
+        let step = Int(22_050 / Speed(percent: percent).factor)
+        #expect(saved.count == 4 * step)
+        #expect(Array(saved[..<sounds.accent.count]) == sounds.accent)
+        #expect(Array(saved[step..<(step + sounds.tone.count)]) == sounds.tone)
+    }
+
+    /// The stems of `result` as short audio files.
+    private static func audible(_ result: StemsResult) throws -> [Stem: String] {
+        for (stem, path) in result.files where stem != .click {
+            try StemFiles.writeWAV([Float](repeating: 0, count: 2 * 88_200), frames: 88_200, sampleRate: 44_100,
+                                   to: URL(fileURLWithPath: path))
+        }
+        return result.files
+    }
+
+    private static func save(_ f: (base: URL, result: StemsResult, root: URL), _ sound: ClickSound, into folder: URL?) throws -> URL {
+        try StemSaver.save(f.result, recording: nil, sourceName: "a.mp3", root: f.root, date: date(),
+                           names: { $0 == .click ? "click(wood).wav" : "\($0.rawValue).wav" }, recordingName: "recording.wav",
+                           clickSound: sound, into: folder)
+    }
+
+    /// Two sounds of the user's can have the same name: the second save is another file, and the first one stays.
+    @Test func anotherSoundOfTheSameNameIsAnotherFile() throws {
+        let f = try Self.clickFixture()
+        defer { try? FileManager.default.removeItem(at: f.base) }
+        let folder = try Self.save(f, Self.wood(), into: nil)
+        let first = try Data(contentsOf: folder.appending(path: "click(wood).wav"))
+        _ = try Self.save(f, Self.wood(1200), into: folder)
+        #expect(try Data(contentsOf: folder.appending(path: "click(wood).wav")) == first)
+        let second = try Data(contentsOf: folder.appending(path: "click(wood) 2.wav"))
+        #expect(second != first)
+        // Either one saved again adds nothing.
+        _ = try Self.save(f, Self.wood(), into: folder)
+        _ = try Self.save(f, Self.wood(1200), into: folder)
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.contains("click") }
+        #expect(Set(names) == ["click(wood).wav", "click(wood) 2.wav"])
+    }
 }

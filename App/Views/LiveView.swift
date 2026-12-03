@@ -80,7 +80,9 @@ struct LiveView: View {
                                       onAccent: { live.setAccent($0) },
                                       onAuto: { live.setClickAuto() },
                                       onStep: { live.stepClickBPM(up: $0) },
-                                      onBPM: { live.setClickBPM($0) })
+                                      onBPM: { live.setClickBPM($0) },
+                                      sound: live.clickSound, notes: live.clickNotes,
+                                      onNote: { live.setClickNote($0, $1) })
                     }
                 }
                 AnalysisNotice()

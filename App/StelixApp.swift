@@ -69,6 +69,7 @@ struct LaunchOptions {
     private let router = EventRouter()
     private let live: LiveViewModel
     private let studio: StudioViewModel
+    private let clickSound: ClickSoundModel
     private let modeController: ModeController
     private let models: ModelsModel
     private let updates: UpdateCenter?
@@ -95,15 +96,21 @@ struct LaunchOptions {
         self.options = options
         let demo = options.demoEngine
         let defaults = options.snapshot == nil ? UserDefaults.standard : Self.snapshotDefaults()
-        let live = LiveViewModel(defaults: defaults)
-        let studio = StudioViewModel(defaults: defaults)
+        // Snapshot and DemoEngine do not touch the temporary folder: a real Stelix may be open.
+        let ownsScratch = options.snapshot == nil && !demo
+        self.ownsScratch = ownsScratch
+        // Nor the user's sounds.
+        let clickSound = ClickSoundModel(
+            store: ClickSoundStore(folder: ownsScratch ? .applicationSupportDirectory.appending(path: "Stelix/Click")
+                : FileManager.default.temporaryDirectory.appending(path: "Stelix-click-\(UUID().uuidString)")),
+            defaults: ownsScratch ? defaults : nil)
+        self.clickSound = clickSound
+        let live = LiveViewModel(defaults: defaults, clickSound: clickSound)
+        let studio = StudioViewModel(defaults: defaults, clickSound: clickSound)
         self.live = live
         self.studio = studio
         // Without models the Studio snapshot stays at the start, where the banner is.
         let snapshotStudio = options.snapshot?.mode == .studio && !options.noModels
-        // Snapshot and DemoEngine do not touch the temporary folder: a real Stelix may be open.
-        let ownsScratch = options.snapshot == nil && !demo
-        self.ownsScratch = ownsScratch
         modeController = ModeController(
             makeEngine: {
                 live.resetForNewEngine()
@@ -131,10 +138,15 @@ struct LaunchOptions {
         let updates = Self.makeUpdates(options, defaults: defaults)
         self.updates = updates
         panel = PanelController(controller: modeController, live: live, studio: studio, settings: settings,
-                                models: models, updates: updates, defaults: defaults)
+                                models: models, clickSound: clickSound, updates: updates, defaults: defaults)
         super.init()
         models.controller = modeController
         models.panel = panel
+        clickSound.panel = panel
+        clickSound.onChange = { [weak live, weak studio] soon in
+            live?.clickFilesChanged(soon: soon)
+            studio?.clickFilesChanged(soon: soon)
+        }
         live.modelsMissing = { !library.missing(ModelCatalog.models(for: $0)).isEmpty }
         studio.missingModels = { library.missing(ModelCatalog.models(for: $0)) }
         // Only the Live is checked before its engine starts: the Studio's engine opens no tap and

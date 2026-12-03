@@ -511,14 +511,15 @@ struct StudioGraphTests {
         #expect(Self.difference(before, try render(true, before: true)) > 0.1)
     }
 
-    /// Turned off in the middle of an accented click: no sample jumps more than the click itself does.
-    @Test(arguments: [true, false])
-    func theAccentTurnsInTheMiddleOfAClickWithoutAJump(_ from: Bool) throws {
+    /// Turned off or on in the middle of an accented click, wherever its wave is: no sample jumps more than the click
+    /// itself does.
+    @Test(arguments: [true, false], [100, 350, 400, 500])
+    func theAccentTurnsInTheMiddleOfAClickWithoutAJump(_ from: Bool, frame: Int) throws {
         func render(_ changes: Bool, accented: Bool) throws -> [Float] {
             let (fixture, hits) = try Self.accentedFixture(percent: 100)
             fixture.graph.setClicks(hits, accented: accented)
             try fixture.start()
-            var out = try fixture.render(Int(Self.rate * 0.25) + 400)
+            var out = try fixture.render(Int(Self.rate * 0.25) + frame)
             if changes { fixture.graph.setClicks(hits, accented: !accented) }
             out += try fixture.render(4096)
             return stride(from: 0, to: out.count, by: 2).map { out[$0] }
@@ -580,6 +581,92 @@ struct StudioGraphTests {
         let normal = try #require(shapes[100]), slow = try #require(shapes[75])
         #expect(abs(slow.frequency - normal.frequency) < 30, "\(slow.frequency) Hz against \(normal.frequency)")
         #expect(abs(slow.length - normal.length) < Int(Self.rate * 0.005), "\(slow.length) frames against \(normal.length)")
+    }
+
+    // MARK: A sound of the user's
+
+    /// A loud start and a low steady tail of 300 ms: the starts can be counted under the tails.
+    private static func longSound(accent: ClickSample? = nil) -> ClickSound {
+        let attack = Int(0.004 * rate)
+        return ClickSound(beat: ClickSample(samples: (0..<Int(0.3 * rate)).map { i in
+            let wave = Float(sin(2 * Double.pi * 900 * Double(i) / rate))
+            return i < attack ? wave : wave * 0.1
+        }), accent: accent)
+    }
+
+    /// Clicks 150 ms apart (400 BPM), one in four accented.
+    private static func fastFixture(percent: Int) throws -> (Fixture, [ClickTrack.Hit]) {
+        let frames = Int(rate) * 3
+        let hits = (0..<16).map { ClickTrack.Hit(frame: Int(rate * 0.15) * $0 + 1000, accent: $0 % 4 == 0) }
+        let silence = [Float](repeating: 0, count: frames * 2)
+        let fixture = try Fixture(vocals: silence, drums: silence, click: silence, clicks: hits, slice: 512)
+        try fixture.rewire(.off, Speed(percent: percent))
+        return (fixture, hits)
+    }
+
+    private static func left(_ interleaved: [Float]) -> [Float] { stride(from: 0, to: interleaved.count, by: 2).map { interleaved[$0] } }
+
+    /// Long sounds close to each other: the player gives what the saved file has.
+    @Test(arguments: [true, false])
+    func aLongSoundSoundsAsInTheFile(accentFile: Bool) throws {
+        let (fixture, hits) = try Self.fastFixture(percent: 100)
+        let sound = Self.longSound(accent: accentFile ? ClickSample(samples: ClickSampleTests.hit(amplitude: 1)) : nil)
+        #expect(fixture.graph.setClickSound(sound))
+        try fixture.start()
+        let out = try fixture.render(Int(Self.rate * 2))
+        let file = ClickTrack.render(hits, frames: Int(Self.rate * 2), sampleRate: Self.rate, sound: sound)
+        #expect(Self.difference(Self.left(out), file) < 1e-4)
+        #expect(out.map(abs).max()! > 0.8)
+    }
+
+    /// At another speed too, every click starts.
+    @Test(arguments: [50, 75, 150])
+    func everyLongClickStartsAtSpeed(percent: Int) throws {
+        let (fixture, hits) = try Self.fastFixture(percent: percent)
+        fixture.graph.setClickSound(Self.longSound())
+        try fixture.start()
+        let factor = Speed(percent: percent).factor
+        let out = Self.left(try fixture.render(Int(Self.rate * 2.4 / factor) + fixture.graph.startDelayFrames))
+        var starts: [Int] = []
+        for f in out.indices where abs(out[f]) > 0.4 && f - (starts.last ?? -100_000) > Int(Self.rate * 0.05) { starts.append(f) }
+        #expect(starts.count == hits.count, "\(starts.count)")
+        for (a, b) in zip(starts, starts.dropFirst()) {
+            #expect(abs(Double(b - a) - Self.rate * 0.15 / factor) < Self.rate * 0.003)
+        }
+    }
+
+    /// With the accent off the first beats are like the others, whatever the accent's sound.
+    @Test func theAccentOffIsTheBeatsSound() throws {
+        let (fixture, hits) = try Self.fastFixture(percent: 100)
+        let sound = Self.longSound(accent: ClickSample(samples: ClickSampleTests.hit(amplitude: 1)))
+        fixture.graph.setClickSound(sound)
+        fixture.graph.setClicks(hits, accented: false)
+        try fixture.start()
+        let out = try fixture.render(Int(Self.rate * 2))
+        let plain = hits.map { ClickTrack.Hit(frame: $0.frame, accent: false) }
+        let file = ClickTrack.render(plain, frames: Int(Self.rate * 2), sampleRate: Self.rate, sound: sound)
+        #expect(Self.difference(Self.left(out), file) < 1e-4)
+    }
+
+    /// Another sound is scheduled again; the same one is not. Back to Stelix's own, it is as it was.
+    @Test func onlyAnotherSoundIsScheduledAgain() throws {
+        let (fixture, hits) = try Self.fastFixture(percent: 100)
+        #expect(!fixture.graph.setClickSound(.standard))
+        #expect(fixture.graph.setClickSound(Self.longSound()))
+        #expect(!fixture.graph.setClickSound(Self.longSound()))
+        try fixture.start()
+        _ = try fixture.render(4096)
+        #expect(fixture.graph.setClickSound(.standard))
+        try fixture.start()
+        let out = try fixture.render(Int(Self.rate))
+        #expect(Self.difference(Self.left(out), ClickTrack.render(hits, frames: Int(Self.rate), sampleRate: Self.rate)) < 1e-4)
+    }
+
+    /// Without beats there are no clicks to schedule: the sound waits.
+    @Test func withoutClicksNothingIsScheduledAgain() throws {
+        let silence = [Float](repeating: 0, count: Int(Self.rate) * 2)
+        let fixture = try Fixture(vocals: silence, drums: silence)
+        #expect(!fixture.graph.setClickSound(Self.longSound()))
     }
 
     /// From the zero crossings going up, between the first and the last.
