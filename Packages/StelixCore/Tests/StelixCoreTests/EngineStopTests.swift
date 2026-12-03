@@ -40,19 +40,17 @@ struct EngineStopTests {
         #expect(process.exited.withLock { $0 })
     }
 
-    @Test func returnsEvenIfExitNeverArrivesAfterKill() async {
+    /// That it returns at all is the test: without `killWait` it would wait forever, and the time limit would end it.
+    /// No bound on how long it takes (250 ms nominal): with the whole suite keeping every thread busy, its sleeps wake
+    /// seconds late.
+    @Test(.timeLimit(.minutes(1))) func returnsEvenIfExitNeverArrivesAfterKill() async {
         let process = FakeProcess()
-        let started = ContinuousClock.now
         let killed = await EngineStop.perform(
             grace: .milliseconds(50),
             requestShutdown: {},
             waitForExit: { await process.waitForExit() },
             kill: {})
         #expect(killed)
-        // 250 ms nominal (grace plus `killWait`). Without the limit it would wait forever: the bound only
-        // has to tell the two apart. Under parallel tests (or a Mac in swap) the sleeps wake late, and
-        // 500 ms failed at 542 and 628 ms.
-        #expect(ContinuousClock.now - started < .seconds(3))
     }
 
     @Test func noKillWhenProcessExitsInTime() async {

@@ -54,17 +54,25 @@ struct StudioGraphTests {
             Thread.sleep(forTimeInterval: 0.3)
         }
 
-        /// `frames` of output, stereo interleaved.
+        /// `frames` of output, stereo interleaved. The players read ahead about 50 000 frames of their files and
+        /// refill on another thread; a render in one go outruns it when the Mac is busy, and the missing frames come
+        /// out as silence. A pause every 4096 frames keeps it about nine times faster than the real output, and no more.
         func render(_ frames: Int) throws -> [Float] {
             let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: AVAudioFrameCount(slice))!
             var out: [Float] = []
+            var unpaced = 0
             while out.count / 2 < frames {
+                if unpaced >= 4096 {
+                    Thread.sleep(forTimeInterval: 0.01)
+                    unpaced = 0
+                }
                 let n = AVAudioFrameCount(min(slice, frames - out.count / 2))
                 var status = OSStatus(noErr)
                 buffer.frameLength = n
                 _ = engine.manualRenderingBlock(n, buffer.mutableAudioBufferList, &status)
                 let l = buffer.floatChannelData![0], r = buffer.floatChannelData![1]
                 for f in 0..<Int(buffer.frameLength) { out.append(l[f]); out.append(r[f]) }
+                unpaced += Int(n)
             }
             return out
         }
