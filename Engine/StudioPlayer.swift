@@ -136,7 +136,7 @@ final class StudioPlayer: @unchecked Sendable {
             }
             fadeOut()
             let here = position
-            for node in nodes.values { node.stop() }
+            graph.stop()
             playing = false
             graph.setSpeed(value)
             startFrame = here
@@ -146,17 +146,19 @@ final class StudioPlayer: @unchecked Sendable {
     }
 
     /// The clicks of another meter. Playing, a short restart from the same point, like a new speed: the node
-    /// plays clicks scheduled ahead. Without stems or a click: nothing.
+    /// plays clicks scheduled ahead. The accent alone goes on or off playing on. Without stems or a click: nothing.
     func setClickMeter(_ meter: ClickMeter) {
         queue.async { [self] in
             guard let graph, graph.nodes[.click] != nil else { return }
-            graph.setClicks(ClickTrack.hits(beats: beats, bars: bars, meter: meter,
-                                            duration: Double(graph.lengthFrames) / sampleRate, sampleRate: sampleRate,
-                                            eighths: eighths))
-            guard playing else { return }
+            let accented = ClickMeter(meter: meter.meter, bpm: meter.bpm)
+            let others = graph.setClicks(ClickTrack.hits(beats: beats, bars: bars, meter: accented,
+                                                         duration: Double(graph.lengthFrames) / sampleRate,
+                                                         sampleRate: sampleRate, eighths: eighths),
+                                         accented: meter.accent)
+            guard playing, others else { return }
             fadeOut()
             let here = position
-            for node in nodes.values { node.stop() }
+            graph.stop()
             playing = false
             startFrame = here
             play()
@@ -170,7 +172,7 @@ final class StudioPlayer: @unchecked Sendable {
         let wasPlaying = playing
         let here = position
         fadeOut()
-        for node in nodes.values { node.stop() }
+        graph?.stop()
         playing = false
         engine.stop()
         change()
@@ -262,8 +264,8 @@ final class StudioPlayer: @unchecked Sendable {
         deviceListener = nil
         for node in nodes.values {
             node.removeTap(onBus: 0)
-            node.stop()
         }
+        graph?.stop()
         engine?.stop()
         engine = nil
         graph = nil
@@ -276,7 +278,7 @@ final class StudioPlayer: @unchecked Sendable {
     }
 
     private func applyMix() {
-        for (stem, node) in nodes { node.volume = mix.effectiveGain(stem) }
+        for stem in nodes.keys { graph?.setVolume(mix.effectiveGain(stem), of: stem) }
     }
 
     /// From the clock node (the drums, which start as late as the time pitch delays the rest), minus what is
@@ -317,7 +319,7 @@ final class StudioPlayer: @unchecked Sendable {
         guard playing else { return }
         fadeOut()
         let here = position
-        for node in nodes.values { node.stop() }
+        graph?.stop()
         playing = false
         startFrame = here
     }
@@ -327,7 +329,7 @@ final class StudioPlayer: @unchecked Sendable {
         let wasPlaying = playing
         if playing {
             fadeOut()
-            for node in nodes.values { node.stop() }
+            graph?.stop()
             playing = false
         }
         startFrame = min(target, lengthFrames)
@@ -345,7 +347,7 @@ final class StudioPlayer: @unchecked Sendable {
         // At most 50 ms earlier: better to hear a moment again than to lose what was played into the void
         // during the switch.
         let here = max(startFrame, min(lastPosition, position))
-        for node in nodes.values { node.stop() }
+        graph?.stop()
         playing = false
         startFrame = here
         emitState()
@@ -414,7 +416,7 @@ final class StudioPlayer: @unchecked Sendable {
         lastPosition = here
         if here >= lengthFrames {
             // End of the track: stopped, and the next play restarts from the beginning.
-            for node in nodes.values { node.stop() }
+            graph?.stop()
             playing = false
             startFrame = lengthFrames
             emitState()

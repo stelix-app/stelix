@@ -432,6 +432,124 @@ struct StudioGraphTests {
         #expect(after.map(abs).max()! < 1e-4, "\(after.map(abs).max()!) after the mute")
     }
 
+    /// Three clicks, at 0.25, 0.75 and 1.25 s, the first and the last accented.
+    private static func accentedFixture(percent: Int) throws -> (Fixture, [ClickTrack.Hit]) {
+        let frames = Int(rate) * 3
+        let hits = [(0.25, true), (0.75, false), (1.25, true)].map { ClickTrack.Hit(frame: Int(rate * $0.0), accent: $0.1) }
+        let click = ClickTrack.render(hits, frames: frames, sampleRate: rate)
+        var interleaved = [Float](repeating: 0, count: frames * 2)
+        for f in 0..<frames {
+            interleaved[f * 2] = click[f]
+            interleaved[f * 2 + 1] = click[frames + f]
+        }
+        let fixture = try Fixture(vocals: [Float](repeating: 0, count: frames * 2),
+                                  drums: [Float](repeating: 0, count: frames * 2),
+                                  click: interleaved, clicks: hits, slice: 512)
+        try fixture.rewire(.off, Speed(percent: percent))
+        return (fixture, hits)
+    }
+
+    /// The largest difference between two renders, over the frames of the first.
+    private static func difference(_ a: some Collection<Float>, _ b: some Collection<Float>) -> Float {
+        zip(a, b).map { abs($0 - $1) }.max() ?? 0
+    }
+
+    /// An accented click is the accent's sound, as in the file.
+    @Test func anAccentedClickSoundsAsInTheFile() throws {
+        let (fixture, hits) = try Self.accentedFixture(percent: 100)
+        try fixture.start()
+        let out = try fixture.render(Int(Self.rate * 1.5))
+        let file = ClickTrack.render(hits, frames: Int(Self.rate * 1.5), sampleRate: Self.rate)
+        #expect(Self.difference(stride(from: 0, to: out.count, by: 2).map { out[$0] }, file) < 1e-4)
+    }
+
+    /// The accent turned off playing, the first beats are like the others from the next one on, and back on they are
+    /// whole: nothing is scheduled again.
+    @Test(arguments: [100, 75])
+    func theAccentTurnsOffWithoutARestart(percent: Int) throws {
+        let factor = Speed(percent: percent).factor
+        func render(accented: [Bool]) throws -> [Float] {
+            let (fixture, hits) = try Self.accentedFixture(percent: percent)
+            fixture.graph.setClicks(hits, accented: accented[0])
+            try fixture.start()
+            var out = try fixture.render(Int(Self.rate * 1.0 / factor) + fixture.graph.startDelayFrames)
+            if accented[1] != accented[0] { #expect(!fixture.graph.setClicks(hits, accented: accented[1])) }
+            out += try fixture.render(Int(Self.rate * 0.6 / factor))
+            return out
+        }
+        let on = try render(accented: [true, true]), off = try render(accented: [false, false])
+        let turnedOff = try render(accented: [true, false]), turnedOn = try render(accented: [false, true])
+        let change = on.count / 2 - Int(Self.rate * 0.6 / factor)
+        #expect(Self.difference(on, off) > 0.1)
+        #expect(Self.difference(turnedOff[..<(change * 2)], on[..<(change * 2)]) < 1e-4)
+        #expect(Self.difference(turnedOff[(change * 2)...], off[(change * 2)...]) < 1e-4)
+        #expect(Self.difference(turnedOn[..<(change * 2)], off[..<(change * 2)]) < 1e-4)
+        #expect(Self.difference(turnedOn[(change * 2)...], on[(change * 2)...]) < 1e-4)
+    }
+
+    /// Off, the accent stays off when the graph is rewired for another speed or the transpose.
+    @Test(arguments: [(75, 0), (100, 3)])
+    func theAccentStaysOffWhenRewired(shape: (percent: Int, semitones: Int)) throws {
+        func render(_ accented: Bool, before: Bool) throws -> [Float] {
+            let (fixture, hits) = try Self.accentedFixture(percent: 100)
+            if before { fixture.graph.setClicks(hits, accented: accented) }
+            try fixture.rewire(Transpose(semitones: shape.semitones), Speed(percent: shape.percent))
+            if !before { fixture.graph.setClicks(hits, accented: accented) }
+            try fixture.start()
+            return try fixture.render(Int(Self.rate * 1.0))
+        }
+        let before = try render(false, before: true)
+        #expect(Self.difference(before, try render(false, before: false)) < 1e-4)
+        #expect(Self.difference(before, try render(true, before: true)) > 0.1)
+    }
+
+    /// Turned off in the middle of an accented click: no sample jumps more than the click itself does.
+    @Test(arguments: [true, false])
+    func theAccentTurnsInTheMiddleOfAClickWithoutAJump(_ from: Bool) throws {
+        func render(_ changes: Bool, accented: Bool) throws -> [Float] {
+            let (fixture, hits) = try Self.accentedFixture(percent: 100)
+            fixture.graph.setClicks(hits, accented: accented)
+            try fixture.start()
+            var out = try fixture.render(Int(Self.rate * 0.25) + 400)
+            if changes { fixture.graph.setClicks(hits, accented: !accented) }
+            out += try fixture.render(4096)
+            return stride(from: 0, to: out.count, by: 2).map { out[$0] }
+        }
+        func jump(_ out: [Float]) -> Float { zip(out, out.dropFirst()).map { abs($1 - $0) }.max() ?? 0 }
+        let alone = max(jump(try render(false, accented: true)), jump(try render(false, accented: false)))
+        let turned = try render(true, accented: from)
+        #expect(jump(turned) <= alone * 1.05, "\(jump(turned)) against \(alone)")
+    }
+
+    /// Other clicks are to be scheduled again; the same ones, or only the accent, are not.
+    @Test func onlyOtherClicksAreScheduledAgain() throws {
+        let (fixture, hits) = try Self.accentedFixture(percent: 100)
+        #expect(!fixture.graph.setClicks(hits, accented: true))
+        #expect(!fixture.graph.setClicks(hits, accented: false))
+        #expect(fixture.graph.setClicks([hits[0]], accented: false))
+        #expect(!fixture.graph.setClicks([], accented: false))
+    }
+
+    /// Muted, or stopped, an accented click is silent as any other.
+    @Test(arguments: [true, false])
+    func anAccentedClickIsSilentMutedOrStopped(_ mute: Bool) throws {
+        let (fixture, _) = try Self.accentedFixture(percent: 100)
+        try fixture.start()
+        #expect(try fixture.render(Int(Self.rate * 1.0)).map(abs).max()! > 0.5)
+        if mute { fixture.graph.setVolume(0, of: .click) } else { fixture.graph.stop() }
+        #expect(try fixture.render(Int(Self.rate * 0.5)).map(abs).max()! < 1e-4)
+    }
+
+    /// The click at half volume: the accent too.
+    @Test func theAccentFollowsTheVolume() throws {
+        let (fixture, hits) = try Self.accentedFixture(percent: 100)
+        fixture.graph.setVolume(0.5, of: .click)
+        try fixture.start()
+        let out = try fixture.render(Int(Self.rate * 1.5))
+        let file = ClickTrack.render(hits, frames: Int(Self.rate * 1.5), sampleRate: Self.rate).map { $0 * 0.5 }
+        #expect(Self.difference(stride(from: 0, to: out.count, by: 2).map { out[$0] }, file) < 1e-4)
+    }
+
     /// At 75% the click keeps its pitch and its sharpness: the same frequency as at 100%, and silent again as
     /// soon after its start as at 100%.
     @Test func clicksAtSpeedKeepTheirSound() throws {

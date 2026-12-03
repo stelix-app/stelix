@@ -25,6 +25,11 @@ import AVFoundation
 /// the time pitch delays the drums more than the varispeed (`clickShiftFrames`). Without the beats it is
 /// stretched with the drums: a time pitch has one input, so the two meet in `drumsMixer` first.
 ///
+/// The click node plays every click alike; the first of a bar is accented by a node of its own, `accentNode`, that
+/// plays with it what the accent's sound has more than the other's. So the accent goes on and off with a volume,
+/// and the music plays on: the one `accentMixer`, a mixer kept busy like the click's (below), has in `clickSum`, since
+/// the volume of a node with nothing to play rises only during its next sound (measured).
+///
 /// Between two clicks the click node has nothing to play, and a mixer skips such an input together with the
 /// change of its volume, until the next click: muted between two clicks, the next one was still heard
 /// (measured with the microphone). So the click goes first through a mixer of its own, `clickMixer`, kept
@@ -58,6 +63,10 @@ public final class StudioGraph {
     /// The click's own mixer and the node that keeps it busy with silence (see above).
     private let clickMixer = AVAudioMixerNode()
     private let clickKeeper = AVAudioPlayerNode()
+    private let accentNode = AVAudioPlayerNode()
+    private let accentMixer = AVAudioMixerNode()
+    private let clickSum = AVAudioMixerNode()
+    private let accentKeeper = AVAudioPlayerNode()
     private lazy var keeperSilence: AVAudioPCMBuffer? = {
         guard let format = files[.click]?.processingFormat,
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4096) else { return nil }
@@ -66,7 +75,8 @@ public final class StudioGraph {
     }()
     /// The clicks the click node plays; empty without beats: then it plays its file.
     private var clicks: [ClickTrack.Hit]
-    /// The two sounds of a click for the current speed, made at the first scheduling at that speed.
+    /// The sound of a click for the current speed and what the accent adds to it, made at the first scheduling at
+    /// that speed.
     private var clickSounds: (factor: Double, tone: AVAudioPCMBuffer, accent: AVAudioPCMBuffer)?
     private let sumMixer = AVAudioMixerNode()
     private let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
@@ -160,27 +170,47 @@ public final class StudioGraph {
         }
     }
 
-    /// Other clicks (another meter): heard from the next `schedule(from:)`. Never empty once there are clicks,
-    /// the graph's shape stays the same: nothing to rewire, playing.
-    public func setClicks(_ hits: [ClickTrack.Hit]) {
-        guard nodes[.click] != nil, !clicks.isEmpty, !hits.isEmpty else { return }
+    /// Other clicks (another meter): heard from the next `schedule(from:)`, `true` if they need one. Never empty once
+    /// there are clicks, the graph's shape stays the same: nothing to rewire, playing. `accented`: whether the first of a
+    /// bar is accented, at once.
+    @discardableResult
+    public func setClicks(_ hits: [ClickTrack.Hit], accented: Bool = true) -> Bool {
+        guard nodes[.click] != nil, !clicks.isEmpty, !hits.isEmpty else { return false }
+        accentMixer.volume = accented ? 1 : 0
+        guard hits != clicks else { return false }
         clicks = hits
+        return true
+    }
+
+    /// The gain of a stem; of the click, with its accent.
+    public func setVolume(_ volume: Float, of stem: Stem) {
+        nodes[stem]?.volume = volume
+        if stem == .click { accentNode.volume = volume }
+    }
+
+    /// Stops what plays.
+    public func stop() {
+        for node in nodes.values { node.stop() }
+        accentNode.stop()
     }
 
     /// Starts every node at `time`, the drums and the click `drumsDelayFrames` later.
     public func play(at time: AVAudioTime) {
         let drums = time.offset(by: Double(drumsDelayFrames) / sampleRate)
         for (stem, node) in nodes { node.play(at: stem.followsDrums ? drums : time) }
-        if nodes[.click] != nil { clickKeeper.play(at: drums) }
+        guard nodes[.click] != nil else { return }
+        for node in [accentNode, accentKeeper, clickKeeper] { node.play(at: drums) }
     }
 
     /// Stops the nodes, empties the time pitch and the limiter (no sound from before), schedules every stem
     /// from `frame` to the end; at another speed with the beats, the click one click at a time.
     public func schedule(from frame: AVAudioFramePosition) {
-        for node in nodes.values { node.stop() }
-        clickKeeper.stop()
-        if nodes[.click] != nil, let keeperSilence {
-            clickKeeper.scheduleBuffer(keeperSilence, at: nil, options: .loops, completionHandler: nil)
+        stop()
+        for keeper in [clickKeeper, accentKeeper] {
+            keeper.stop()
+            if nodes[.click] != nil, let keeperSilence {
+                keeper.scheduleBuffer(keeperSilence, at: nil, options: .loops, completionHandler: nil)
+            }
         }
         timePitch.reset()
         drumsPitch.reset()
@@ -222,16 +252,17 @@ public final class StudioGraph {
         let end = AVAudioFramePosition(lengthFrames)
         for hit in clicks where hit.frame >= start && hit.frame < end {
             let at = AVAudioTime(sampleTime: AVAudioFramePosition(hit.frame) - start + shift, atRate: sampleRate)
-            node.scheduleBuffer(hit.accent ? sounds.accent : sounds.tone, at: at, options: [], completionHandler: nil)
+            node.scheduleBuffer(sounds.tone, at: at, options: [], completionHandler: nil)
+            if hit.accent { accentNode.scheduleBuffer(sounds.accent, at: at, options: [], completionHandler: nil) }
         }
     }
 
     private func clickSounds(for factor: Double) -> (tone: AVAudioPCMBuffer, accent: AVAudioPCMBuffer)? {
         if let sounds = clickSounds, sounds.factor == factor { return (sounds.tone, sounds.accent) }
-        guard let format = files[.click]?.processingFormat,
-              let tone = Self.buffer(ClickTrack.sound(accent: false, sampleRate: sampleRate, factor: factor), format: format),
-              let accent = Self.buffer(ClickTrack.sound(accent: true, sampleRate: sampleRate, factor: factor), format: format)
-        else { return nil }
+        let plain = ClickTrack.sound(accent: false, sampleRate: sampleRate, factor: factor)
+        let more = zip(ClickTrack.sound(accent: true, sampleRate: sampleRate, factor: factor), plain).map { $0 - $1 }
+        guard let format = files[.click]?.processingFormat, let tone = Self.buffer(plain, format: format),
+              let accent = Self.buffer(more, format: format) else { return nil }
         clickSounds = (factor, tone, accent)
         return (tone, accent)
     }
@@ -284,17 +315,22 @@ public final class StudioGraph {
         engine.connect(limiter, to: main, format: format)
     }
 
-    /// A stem's node to `target`; the click's through `clickMixer`, with `clickKeeper`.
+    /// A stem's node to `target`; the click's through `clickMixer`, with `accentNode` and `clickKeeper`.
     private func connect(_ stem: Stem, _ node: AVAudioPlayerNode, to target: AVAudioNode) {
         let format = files[stem]?.processingFormat
         guard stem == .click else { return engine.connect(node, to: target, format: format) }
         engine.connect(node, to: clickMixer, format: format)
         engine.connect(clickKeeper, to: clickMixer, format: format)
-        engine.connect(clickMixer, to: target, format: format)
+        engine.connect(accentNode, to: accentMixer, format: format)
+        engine.connect(accentKeeper, to: accentMixer, format: format)
+        engine.connect(clickMixer, to: clickSum, format: format)
+        engine.connect(accentMixer, to: clickSum, format: format)
+        engine.connect(clickSum, to: target, format: format)
     }
 
     private var processors: [AVAudioNode] {
-        [restMixer, timePitch, drumsMixer, drumsPitch, clickSpeed, clickMixer, clickKeeper, sumMixer, limiter]
+        [restMixer, timePitch, drumsMixer, drumsPitch, clickSpeed, clickMixer, clickKeeper, accentMixer, accentNode, accentKeeper,
+         clickSum, sumMixer, limiter]
     }
 
     private static func latencyFrames(of unit: AudioUnit, rate: Double) -> Int {
