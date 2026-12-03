@@ -39,9 +39,12 @@ public struct StemsResult: Codable, Sendable, Equatable {
     /// The key over the clip, filled in by `.keyScan` after the stems; `nil` until the first windows,
     /// before macOS 27, or from an engine without it.
     public var keyScan: KeyScan?
+    /// How many eighths a beat is in 9/8 (`BeatSubdivision`); `nil` where the audio does not say, without beats, or
+    /// from an engine without it.
+    public var eighths: Int?
 
     public init(folder: String, files: [Stem: String], duration: Double, waveforms: [Stem: [Float]],
-                beats: [Double]? = nil, bars: [Double]? = nil, keyScan: KeyScan? = nil) {
+                beats: [Double]? = nil, bars: [Double]? = nil, keyScan: KeyScan? = nil, eighths: Int? = nil) {
         self.folder = folder
         self.files = files
         self.duration = duration
@@ -49,6 +52,7 @@ public struct StemsResult: Codable, Sendable, Equatable {
         self.beats = beats
         self.bars = bars
         self.keyScan = keyScan
+        self.eighths = eighths
     }
 
     /// The tracks of these stems in UI order: the 6, then the click if the engine wrote one (macOS 27, beats).

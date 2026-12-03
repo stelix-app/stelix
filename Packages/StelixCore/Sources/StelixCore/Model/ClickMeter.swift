@@ -48,33 +48,47 @@ public struct Meter: Codable, Sendable, Equatable, Hashable {
         public let restartsOnApplesBars: Bool
         /// The typed bar is a whole number of Apple's bars, or divides one.
         public let fits: Bool
+        /// How many of Apple's bars the typed bar is, where it is a whole number of them, or 1.
+        public var applesBars = 1
     }
 
-    /// Above this many of Apple's beats a minute, on its bars of 3 or 6, its beat in 3/8, 6/8 and 12/8 is an eighth.
+    /// Nine eighths, the meter whose eighths the audio tells (`BeatSubdivision`).
+    var isNineEight: Bool { beats == 9 && unit == 8 }
+
+    /// Above this many of Apple's beats a minute, on its bars of 3 or 6, its beat in 3/8, 6/8, 9/8 and 12/8 is an eighth.
     static let eighthAboveBPM = 130.0
 
     /// Apple's beat is taken to be a quarter note, so the unit is the bottom number's note: quarters in 6/4, eighths
     /// in 7/8, sixteenths in 11/16 (6/4 must click quarters; reading Apple's beat as a dotted one made 6/4 sound like
     /// 6/8). Not in 3/8, 6/8 and 12/8, where Apple counts some tracks in eighths, some in quarters, some in dotted
-    /// quarters (`eighthsPerBeat`). Apple's bars only place the accent: a typed bar as long as Apple's, or a part of
+    /// quarters (`eighthsPerBeat`), nor in 9/8, where the audio tells which (`eighths`). Apple's bars only place the accent: a typed bar as long as Apple's, or a part of
     /// it, starts again at each of them; one a whole number of them long counts from the first. `appleBPM`: Apple's
-    /// beats a minute.
-    public func fit(appleBar: Int?, appleBPM: Double? = nil) -> Fit {
-        let perBeat = eighthsPerBeat(appleBar: appleBar, appleBPM: appleBPM) ?? Double(unit) / 4
+    /// beats a minute. `eighths`: how many Apple's beat is where the audio tells, for 9/8 alone.
+    public func fit(appleBar: Int?, appleBPM: Double? = nil, eighths: Int? = nil) -> Fit {
+        let told = isNineEight ? eighths.map(Double.init) : nil
+        let perBeat = told ?? eighthsPerBeat(appleBar: appleBar, appleBPM: appleBPM) ?? Double(unit) / 4
         let length = Double(beats) / perBeat
         if let appleBar, appleBar > 0, length == length.rounded(), length >= 1 {
             let barBeats = Int(length)
             if appleBar % barBeats == 0 { return Fit(unitsPerBeat: perBeat, restartsOnApplesBars: true, fits: true) }
-            if barBeats % appleBar == 0 { return Fit(unitsPerBeat: perBeat, restartsOnApplesBars: false, fits: true) }
+            if barBeats % appleBar == 0 {
+                return Fit(unitsPerBeat: perBeat, restartsOnApplesBars: false, fits: true, applesBars: barBeats / appleBar)
+            }
         }
         return Fit(unitsPerBeat: perBeat, restartsOnApplesBars: false, fits: false)
     }
 
     /// In 3/8, 6/8 and 12/8, one family of eighths, how many Apple's beat is: three (a dotted quarter) when its bar is
     /// not a multiple of 3, as a bar of 4 holds no whole number of 6/8 bars in quarters; on bars of 3 or 6 one (an
-    /// eighth) when the beats are fast, two (a quarter) otherwise. `nil` in any other meter or without bars.
+    /// eighth) when the beats are fast, two (a quarter) otherwise. In 9/8, for where the audio does not tell, the same on
+    /// bars of 3 or 6 except that a slower beat is three, as a bar of three quarters is no 9/8 bar; `nil` on any other.
+    /// `nil` in any other meter or without bars.
     private func eighthsPerBeat(appleBar: Int?, appleBPM: Double?) -> Double? {
-        guard unit == 8, [3, 6, 12].contains(beats), let appleBar, appleBar > 0 else { return nil }
+        guard unit == 8, [3, 6, 9, 12].contains(beats), let appleBar, appleBar > 0 else { return nil }
+        if isNineEight {
+            guard appleBar % 3 == 0, let appleBPM else { return nil }
+            return appleBPM > Self.eighthAboveBPM ? 1 : 3
+        }
         if appleBar % 3 != 0 { return 3 }
         guard let appleBPM else { return nil }
         return appleBPM > Self.eighthAboveBPM ? 1 : 2

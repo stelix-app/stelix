@@ -39,6 +39,8 @@ final class StudioPlayer: @unchecked Sendable {
     private var mix = StemMix.allOn(Stem.studio)
     /// The beats and bars of the loaded stems, for the clicks of another meter.
     private var beats: [Double] = []
+    /// `StemsResult.eighths` of the loaded stems.
+    private var eighths: Int?
     private var bars: [Double]?
     private var telemetry = false
     private var timer: DispatchSourceTimer?
@@ -149,7 +151,8 @@ final class StudioPlayer: @unchecked Sendable {
         queue.async { [self] in
             guard let graph, graph.nodes[.click] != nil else { return }
             graph.setClicks(ClickTrack.hits(beats: beats, bars: bars, meter: meter,
-                                            duration: Double(graph.lengthFrames) / sampleRate, sampleRate: sampleRate))
+                                            duration: Double(graph.lengthFrames) / sampleRate, sampleRate: sampleRate,
+                                            eighths: eighths))
             guard playing else { return }
             fadeOut()
             let here = position
@@ -203,6 +206,7 @@ final class StudioPlayer: @unchecked Sendable {
         // The click plays these one by one, made for the speed (`StudioGraph`); Auto until the app sends a meter.
         beats = result.beats ?? []
         bars = result.bars
+        eighths = result.eighths
         let clicks = ClickTrack.hits(beats: beats, bars: bars, sampleRate: files[.click]?.processingFormat.sampleRate ?? 44_100)
         let graph = try StudioGraph(engine: engine, files: files, clicks: clicks)
         let length = graph.lengthFrames

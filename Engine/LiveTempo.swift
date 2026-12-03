@@ -167,13 +167,15 @@ final class LiveTempo: @unchecked Sendable {
         let clickGeneration = clickGeneration
         analysis = Task.detached(priority: .utility) { [self] in
             let found = tempoSamples.isEmpty ? nil : await TempoAnalysis.analyze(mono: tempoSamples, rate: rate, key: false)
+            // Read whatever the meter: 9/8 may be set between two analyses, and it takes a few milliseconds.
+            let clickWindow = !clickDue ? nil : LiveClickPlanner.Analysis(apple: found?.beats, bars: found?.bars,
+                                                                          start: windowStart, mono: tempoSamples, rate: rate)
             // The clicks as soon as the beats are there, not after the key: every moment is planned from further back.
             control.async { [self] in
                 guard generation == self.generation else { return }
                 if keyMusic == nil { analyzing = false }
                 if clickDue, clickGeneration == self.clickGeneration {
-                    plan(LiveClickPlanner.Analysis(apple: found?.beats, bars: found?.bars, start: windowStart,
-                                                   frames: tempoSamples.count, rate: rate))
+                    plan(clickWindow)
                 }
                 if numberDue, panelShown {
                     send(follower.observe(found?.beats.flatMap { TempoMap(beats: $0).bpm(at: listening) }))

@@ -53,23 +53,29 @@ public enum ClickTrack {
     ///   one kept out of `1 ÷ unitsPerBeat`;
     /// - with a Manual tempo, a fixed grid at that many of the meter's beats per minute (`Meter.beatUnits`), over
     ///   the whole track.
-    /// On Apple's beats with a typed bar that fits Apple's, the count starts again at each of Apple's bars.
-    /// Without the accent, the same clicks all alike.
+    /// On Apple's beats with a typed bar that fits Apple's, the count starts again at each of Apple's bars; in 9/8 over
+    /// several of them, at the first of each group. In 9/8 the eighth keeps its length where Apple's beat takes another
+    /// note for a while (`BeatSubdivision.eighths(beats:usual:)`), and the count goes on through it.
+    /// Without the accent, the same clicks all alike. `eighths`: `StemsResult.eighths`.
     public static func hits(beats: [Double], bars: [Double]?, meter: ClickMeter, duration: Double,
-                            sampleRate: Double) -> [Hit] {
-        let found = counted(beats: beats, bars: bars, meter: meter, duration: duration, sampleRate: sampleRate)
+                            sampleRate: Double, eighths: Int? = nil) -> [Hit] {
+        let found = counted(beats: beats, bars: bars, meter: meter, duration: duration, sampleRate: sampleRate,
+                            eighths: eighths)
         return meter.accent ? found : found.map { Hit(frame: $0.frame, accent: false) }
     }
 
     private static func counted(beats: [Double], bars: [Double]?, meter: ClickMeter, duration: Double,
-                                sampleRate: Double) -> [Hit] {
+                                sampleRate: Double, eighths: Int?) -> [Hit] {
         guard meter.meter != nil || meter.bpm != nil else { return hits(beats: beats, bars: bars, sampleRate: sampleRate) }
         let beats = beats.filter { $0.isFinite && $0 >= 0 }.sorted()
         let typed = meter.meter ?? Meter.detected(beats: beats, bars: bars)
         let downbeat = bars?.filter(\.isFinite).min() ?? beats.first ?? 0
-        let fit = typed.fit(appleBar: Meter.beatsPerBar(beats: beats, bars: bars), appleBPM: medianBPM(beats))
+        let fit = typed.fit(appleBar: Meter.beatsPerBar(beats: beats, bars: bars), appleBPM: medianBPM(beats),
+                            eighths: eighths)
         let perBeat = fit.unitsPerBeat
         var units: [Double] = []
+        // The beats (from, to) that are another note than usual: their bars are not the count's.
+        var changed: [(from: Double, to: Double)] = []
         if let bpm = meter.bpm {
             // The BPM count the meter's beat, as on any metronome.
             let unit = 60 / bpm / Double(typed.beatUnits)
@@ -80,12 +86,16 @@ public enum ClickTrack {
                 index += 1
             }
         } else if perBeat >= 1 {
-            let parts = Int(perBeat.rounded())
+            let usual = Int(perBeat.rounded())
+            // 9/8 the audio told: where Apple's beat takes another note for a while, as many eighths as it holds there.
+            let parts = typed.isNineEight && eighths != nil ? BeatSubdivision.eighths(beats: beats, usual: usual) : nil
             for (index, beat) in beats.enumerated() {
                 units.append(beat)
-                guard index + 1 < beats.count, parts > 1 else { continue }
+                guard index + 1 < beats.count else { continue }
+                let parts = parts?[index] ?? usual
                 let step = (beats[index + 1] - beat) / Double(parts)
-                for part in 1..<parts { units.append(beat + Double(part) * step) }
+                if parts != usual { changed.append((beat, beats[index + 1])) }
+                for part in 1..<max(1, parts) { units.append(beat + Double(part) * step) }
             }
         } else {
             let every = Int((1 / perBeat).rounded())
@@ -93,25 +103,38 @@ public enum ClickTrack {
             units = beats.enumerated().filter { modulo($0.offset - anchor, every) == 0 }.map(\.element)
         }
         // On Apple's beats, with a bar that is Apple's or divides it, the count starts again at each of its bars, so
-        // the accent follows a bar Apple heard shorter or longer; otherwise it counts from the first one.
-        let anchors = meter.bpm == nil && fit.restartsOnApplesBars
-            ? Array(Set((bars ?? []).filter(\.isFinite).map { nearest($0, in: units) })).sorted()
+        // the accent follows a bar Apple heard shorter or longer; so does 9/8 at the first of as many bars as it is, if
+        // it is several. Otherwise it counts from the first one.
+        let group = meter.bpm == nil && typed.isNineEight && fit.applesBars > 1 ? fit.applesBars : nil
+        let restarts = meter.bpm == nil && (fit.restartsOnApplesBars || group != nil)
+        let starts = (bars ?? []).filter(\.isFinite).sorted()
+        func isUsual(_ time: Double) -> Bool {
+            !changed.contains { time > $0.from - barTolerance && time < $0.to - barTolerance }
+        }
+        let anchors = restarts
+            ? Array(Set(stride(from: 0, to: starts.count, by: group ?? 1).filter { isUsual(starts[$0]) }
+                .map { nearest(starts[$0], in: units) })).sorted()
             : [nearest(downbeat, in: units)]
         var next = 0
         return units.enumerated().map { index, time in
             while next + 1 < anchors.count, anchors[next + 1] <= index { next += 1 }
             let anchor = anchors.isEmpty ? 0 : anchors[next]
-            return Hit(frame: Int((time * sampleRate).rounded()), accent: modulo(index - anchor, typed.beats) == 0)
+            var accent = modulo(index - anchor, typed.beats) == 0
+            // A group a unit longer than nine has no second accent just before the next one's.
+            if group != nil, accent, index != anchor, next + 1 < anchors.count, anchors[next + 1] - index < (typed.beats + 1) / 2 {
+                accent = false
+            }
+            return Hit(frame: Int((time * sampleRate).rounded()), accent: accent)
         }
     }
 
     /// Apple's tempo counted in the beat of `meter` (Apple's found one if `nil`), as Manual counts it: the field
     /// shows it in Auto, and Manual starts from it, so the clicks do not change when switching. On a track in
     /// 6/8: 74 of Apple's beats, 148 eighths, 49.3 dotted quarters a minute. `nil` without beats.
-    public static func autoBPM(beats: [Double], bars: [Double]?, meter: Meter?) -> Double? {
+    public static func autoBPM(beats: [Double], bars: [Double]?, meter: Meter?, eighths: Int? = nil) -> Double? {
         guard let apple = medianBPM(beats) else { return nil }
         let typed = meter ?? Meter.detected(beats: beats, bars: bars)
-        let fit = typed.fit(appleBar: Meter.beatsPerBar(beats: beats, bars: bars), appleBPM: apple)
+        let fit = typed.fit(appleBar: Meter.beatsPerBar(beats: beats, bars: bars), appleBPM: apple, eighths: eighths)
         return apple * fit.unitsPerBeat / Double(typed.beatUnits)
     }
 

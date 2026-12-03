@@ -26,8 +26,9 @@ import Foundation
 /// votes. A typed tempo gives the unit. A typed meter alone takes it as the Studio does (`ClickTrack`, `Meter.fit`):
 /// Apple's beat cut or thinned into units; but when a compound bar of eighths or finer does not sit on Apple's bars,
 /// or a 3/8 or 6/8 window counts 4 fast beats of a dotted eighth's length in its bar (the whole song would hear
-/// another beat), the unit is Apple's bar over the eighths in it, the bar being the same at every level. Every other
-/// meter (6/4, 2/4, 7/8…) takes Apple's beat as a quarter whatever bar the window heard. The unit holds by votes
+/// another beat), the unit is Apple's bar over the eighths in it, the bar being the same at every level. In 9/8, where
+/// the audio of the window tells how many eighths its beat is (`BeatSubdivision`), the unit is that part of the beat.
+/// Every other meter (6/4, 2/4, 7/8…) takes Apple's beat as a quarter whatever bar the window heard. The unit holds by votes
 /// (`holdUnit`); a change of meter casts them again on the windows before it, and when another unit takes over the
 /// count starts again from the bars.
 ///
@@ -41,6 +42,8 @@ public struct LiveClickPlanner: Sendable {
         public var bars: [Double]
         public var end: Double
         public var musicStart: Double
+        /// How many eighths a beat is in 9/8 (`BeatSubdivision`); `nil` where the audio does not say.
+        public var eighths: Int?
 
         public init(beats: [Double], bars: [Double], end: Double, musicStart: Double) {
             self.beats = beats
@@ -59,6 +62,13 @@ public struct LiveClickPlanner: Sendable {
             let origin = Double(start)
             self.init(beats: smooth.beats.map { origin + $0 * rate }, bars: smooth.bars.map { origin + $0 * rate },
                       end: origin + Double(frames), musicStart: origin)
+        }
+
+        /// The same, with the window's audio, read for `eighths` too.
+        public init?(apple beats: [Double]?, bars: [Double]?, start: Int64, mono: [Float], rate: Double) {
+            self.init(apple: beats, bars: bars, start: start, frames: mono.count, rate: rate)
+            let origin = Double(start)
+            eighths = BeatSubdivision.eighths(mono: mono, rate: rate, beats: self.beats.map { ($0 - origin) / rate })
         }
     }
 
@@ -95,6 +105,9 @@ public struct LiveClickPlanner: Sendable {
     static let accentLead = 1.1
     /// Above this many beats a minute, a window's bar of 4 beats is one bar of 6/8 (two of 3/8) rather than two.
     static let dottedEighthAboveBPM = 85.0
+    /// The place of a 9/8 bar over several of Apple's follows the last windows alone, so a held beat, or a click lost
+    /// in a rallentando, moves the accent back onto Apple's bars at once.
+    static let groupHalfLife = 2.0
     /// A typed meter's unit remembers longer than the accent: a minute of windows.
     static let unitHalfLife = 30.0
     /// Three minutes of windows: older ones would hardly count in the votes.
@@ -120,6 +133,8 @@ public struct LiveClickPlanner: Sendable {
     // What was heard: the last beat and the count there.
     private var heard: Entry?
     private var scores: [(place: Int, score: Double)] = []
+    /// The votes for where Apple's bars fall in the count of a 9/8 bar that is several of them.
+    private var groupScores: [(place: Int, score: Double)] = []
     private var level: Double?
     private var pending = 0
     private var pendingRatio: Double?
@@ -191,6 +206,7 @@ public struct LiveClickPlanner: Sendable {
         units = nil
         heard = nil
         scores = []
+        groupScores = []
         level = nil
         unit = nil
         unitScores = []
@@ -215,6 +231,7 @@ public struct LiveClickPlanner: Sendable {
         heard = nil
         units = nil
         scores = []
+        groupScores = []
         level = nil
         pending = 0
         pendingRatio = nil
@@ -326,18 +343,21 @@ public struct LiveClickPlanner: Sendable {
     /// With a typed meter or tempo: a unit every `60 ÷ bpm ÷ beatUnits` seconds, or the meter's unit from the window
     /// (`typedUnit`, held), walking on from the last unit heard (or, at the start, from the window's last bar or beat),
     /// its phase drawn towards Apple's beats. The first of a bar moves by the same votes as in Auto, counted in units,
-    /// where the typed bar is Apple's or divides it; otherwise the count goes on from the start, as in the Studio.
+    /// where the typed bar is Apple's or divides it, and 9/8 over several of them by theirs (`voteGroup`); otherwise the
+    /// count goes on from the start, as in the Studio.
     private mutating func planUnits(_ analysis: Analysis, now: Double, until: Double) {
         guard let (window, bars, barBeats) = music(analysis) else { return }
         let typed = meter.meter ?? Meter(beats: barBeats, unit: 4) ?? Meter(beats: 4, unit: 4)!
         let step: Double
         var votes = true
+        var group: Int?
         var grid: [Double]
         if let bpm = meter.bpm {
             step = 60 / bpm / Double(typed.beatUnits) * rate
             grid = Self.grid(window)
         } else {
-            guard let found = typedUnit(window: window, bars: bars, barBeats: barBeats, typed: typed) else { return }
+            guard let found = typedUnit(window: window, bars: bars, barBeats: barBeats, typed: typed,
+                                        eighths: analysis.eighths) else { return }
             let before = unit
             step = holdUnit(found.unit)
             if let before, abs(step / before - 1) >= Self.levelTolerance, let bar = bars.last, let last = units {
@@ -345,8 +365,10 @@ public struct LiveClickPlanner: Sendable {
                 units = Entry(time: last.time, count: -Int(((bar - last.time) / step).rounded()), phase: 0,
                               beatsPerBar: typed.beats)
                 scores = []
+                groupScores = []
             }
             votes = found.votes
+            group = found.group
             grid = found.grid
         }
         var origin: Entry
@@ -355,6 +377,9 @@ public struct LiveClickPlanner: Sendable {
             if votes, let bar = bars.last {
                 let ahead = Int(((bar - units.time) / step).rounded())
                 vote(Self.modulo(units.count + ahead, typed.beats), into: &units)
+            } else if let group, let bar = bars.last {
+                let ahead = Int(((bar - units.time) / step).rounded())
+                voteGroup(Self.modulo(units.count + ahead, group), of: group, into: &units)
             }
             self.units = units
             origin = units
@@ -364,6 +389,7 @@ public struct LiveClickPlanner: Sendable {
             let back = ((bar - now) / step).rounded(.down) + 1
             origin = Entry(time: bar - back * step, count: -Int(back), phase: 0, beatsPerBar: typed.beats)
             scores = []
+            groupScores = []
         }
         bpm = 60 * rate / step / Double(typed.beatUnits)
         let times = meter.bpm != nil
@@ -390,7 +416,8 @@ public struct LiveClickPlanner: Sendable {
         for analysis in recent.last == lastAnalysis ? recent.dropLast() : recent[...] {
             guard analysis.end - analysis.musicStart >= Self.minimumMusicSeconds * rate,
                   let (beats, bars, barBeats) = music(analysis),
-                  let found = typedUnit(window: beats, bars: bars, barBeats: barBeats, typed: typed) else { continue }
+                  let found = typedUnit(window: beats, bars: bars, barBeats: barBeats, typed: typed,
+                                        eighths: analysis.eighths) else { continue }
             _ = holdUnit(found.unit)
         }
     }
@@ -398,23 +425,25 @@ public struct LiveClickPlanner: Sendable {
     /// The unit of a typed meter on this window, as the Studio takes it, whether Apple's bars place its first beat,
     /// and the window's units the clicks snap to: Apple's beats cut or thinned as in the Studio, or each of Apple's bars
     /// cut in the typed beats when the unit comes from the bar.
-    private func typedUnit(window: [Double], bars: [Double], barBeats: Int, typed: Meter)
-        -> (unit: Double, votes: Bool, grid: [Double])? {
+    private func typedUnit(window: [Double], bars: [Double], barBeats: Int, typed: Meter, eighths: Int?)
+        -> (unit: Double, votes: Bool, grid: [Double], group: Int?)? {
         let gaps = zip(window, window.dropFirst()).map { $1 - $0 }.suffix(Self.gapsForPeriod)
         let period = Self.median(Array(gaps))
         guard period >= Self.periodRange.lowerBound * rate, period <= Self.periodRange.upperBound * rate else { return nil }
         let appleBPM = 60 * rate / period
-        let fit = typed.fit(appleBar: barBeats, appleBPM: appleBPM)
+        let fit = typed.fit(appleBar: barBeats, appleBPM: appleBPM, eighths: eighths)
+        // What the audio told is the beat itself: no need for the bar.
+        let told = typed.isNineEight && eighths != nil
         // Four fast beats are one bar of 6/8, not two: each a dotted eighth.
         let dottedEighths = (typed.beats == 3 || typed.beats == 6) && typed.unit == 8 && barBeats == 4
             && appleBPM > Self.dottedEighthAboveBPM
-        if dottedEighths || (!fit.fits && typed.isCompound && typed.unit >= 8) {
+        if dottedEighths || (!told && !fit.fits && typed.isCompound && typed.unit >= 8) {
             // A compound bar of eighths or finer: the bar is the same whatever beat the window heard: its units, if they fall on the window's grid.
             let bar = bars.count >= 2 ? Self.median(zip(bars, bars.dropFirst()).map { $1 - $0 }) : Double(barBeats) * period
             let parts = dottedEighths ? 6 : typed.beats
             let unit = bar / Double(parts)
             if ([1.0] + Self.levelRatios).contains(where: { abs(unit / period / $0 - 1) < Self.levelTolerance }) {
-                return (unit, true, Self.cut(bars: bars, into: parts, unit: unit, from: window.first!, to: window.last!))
+                return (unit, true, Self.cut(bars: bars, into: parts, unit: unit, from: window.first!, to: window.last!), nil)
             }
         }
         let units: [Double]
@@ -428,7 +457,9 @@ public struct LiveClickPlanner: Sendable {
             let anchor = window.indices.min { abs(window[$0] - downbeat) < abs(window[$1] - downbeat) }!
             units = window.indices.filter { Self.modulo($0 - anchor, every) == 0 }.map { window[$0] }
         }
-        return (period / fit.unitsPerBeat, fit.restartsOnApplesBars, units)
+        // 9/8 over several of Apple's bars: how many units one of them is.
+        let group = typed.isNineEight && fit.applesBars > 1 && bars.count >= 2 ? typed.beats / fit.applesBars : nil
+        return (period / fit.unitsPerBeat, fit.restartsOnApplesBars, units, group)
     }
 
     /// Each bar cut in `parts` equal units, and units of `unit` before the first bar and after the last, from `from` to
@@ -487,6 +518,26 @@ public struct LiveClickPlanner: Sendable {
         if heard.phase == nil || (top.place != heard.phase && top.score > Self.accentLead * current) {
             heard.phase = top.place
         }
+    }
+
+    /// As `vote`, for a bar of several of Apple's, `group` units each: where they fall in the count says which unit
+    /// is on one, not which of them is the first, so the first moves by the fewest units that put it on one.
+    private mutating func voteGroup(_ place: Int, of group: Int, into units: inout Entry) {
+        let fade = pow(0.5, 1 / Self.groupHalfLife)
+        for index in groupScores.indices { groupScores[index].score *= fade }
+        if let index = groupScores.firstIndex(where: { $0.place == place }) {
+            groupScores[index].score += 1
+        } else {
+            groupScores.append((place, 1))
+        }
+        let phase = units.phase ?? 0
+        let here = Self.modulo(phase, group)
+        let top = groupScores.max { $0.score < $1.score }!
+        let current = groupScores.first { $0.place == here }?.score ?? 0
+        guard top.place != here, top.score > Self.accentLead * current else { return }
+        var shift = Self.modulo(top.place - here, group)
+        if shift * 2 > group { shift -= group }
+        units.phase = Self.modulo(phase + shift, units.beatsPerBar)
     }
 
     // MARK: - From beats to clicks

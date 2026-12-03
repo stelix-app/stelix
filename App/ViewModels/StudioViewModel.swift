@@ -333,7 +333,8 @@ import UniformTypeIdentifiers
     }
 
     private func autoClickBPM(_ result: StemsResult) -> Double? {
-        ClickTrack.autoBPM(beats: result.beats ?? [], bars: result.bars, meter: session.clickMeter.meter)
+        ClickTrack.autoBPM(beats: result.beats ?? [], bars: result.bars, meter: session.clickMeter.meter,
+                            eighths: result.eighths)
     }
 
     /// Auto or Manual. Manual starts from Apple's tempo in the meter's beat (120 without one): the same clicks.
@@ -361,7 +362,8 @@ import UniformTypeIdentifiers
         guard !meter.isAuto, let beats = result.beats else { return result.waveforms[.click] ?? [] }
         if let cached = clickPeaksCache, cached.folder == result.folder, cached.meter == meter { return cached.peaks }
         let rate = 44_100.0
-        let hits = ClickTrack.hits(beats: beats, bars: result.bars, meter: meter, duration: result.duration, sampleRate: rate)
+        let hits = ClickTrack.hits(beats: beats, bars: result.bars, meter: meter, duration: result.duration, sampleRate: rate,
+                                   eighths: result.eighths)
         let peaks = ClickTrack.peaks(hits, frames: Int(result.duration * rate))
         clickPeaksCache = (result.folder, meter, peaks)
         return peaks

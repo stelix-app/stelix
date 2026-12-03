@@ -58,8 +58,7 @@ public enum StemSaver {
                 written.append(saved)
                 let semitones = stem.followsDrums ? 0 : transpose.semitones
                 if stem == .click, let beats = result.beats, !beats.isEmpty {
-                    try writeClick(beats: beats, bars: result.bars, meter: clickMeter, like: URL(fileURLWithPath: path),
-                                   speed: speed, to: saved)
+                    try writeClick(beats: beats, bars: result.bars, eighths: result.eighths, meter: clickMeter, like: URL(fileURLWithPath: path), speed: speed, to: saved)
                 } else if semitones == 0 && speed.isNormal {
                     try fm.copyItem(at: URL(fileURLWithPath: path), to: saved)
                 } else {
@@ -93,13 +92,13 @@ public enum StemSaver {
 
     /// The click for `meter` at `speed`: every click `1 ÷ factor` later, as long as a stretched stem
     /// (`round(frames ÷ factor)`).
-    private static func writeClick(beats: [Double], bars: [Double]?, meter: ClickMeter, like source: URL, speed: Speed,
-                                   to saved: URL) throws {
+    private static func writeClick(beats: [Double], bars: [Double]?, eighths: Int?, meter: ClickMeter, like source: URL,
+                                   speed: Speed, to saved: URL) throws {
         let file = try AVAudioFile(forReading: source)
         let rate = file.processingFormat.sampleRate
         let frames = Int((Double(file.length) / speed.factor).rounded())
         let hits = ClickTrack.hits(beats: beats, bars: bars, meter: meter, duration: Double(file.length) / rate,
-                                   sampleRate: rate).map {
+                                   sampleRate: rate, eighths: eighths).map {
             ClickTrack.Hit(frame: Int((Double($0.frame) / speed.factor).rounded()), accent: $0.accent)
         }
         try StemFiles.writeWAV(ClickTrack.render(hits, frames: frames, sampleRate: rate), frames: frames, sampleRate: rate,

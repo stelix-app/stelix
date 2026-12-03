@@ -92,6 +92,7 @@ final class OfflineSeparator: @unchecked Sendable {
                 let even = beats.map { BeatSmoother.smooth(beats: $0, bars: bars ?? []) }
                 result.beats = even?.beats
                 result.bars = bars == nil ? nil : even?.bars ?? bars
+                result.eighths = analysis.eighths
                 if let found = analysis.beats?.count, let kept = beats?.count, found != kept {
                     engineLog("studio: \(kept - found) beats mended")
                 }

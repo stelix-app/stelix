@@ -134,6 +134,8 @@ struct MusicAnalysis: Sendable {
     var beats: [Double]?
     var bars: [Double]?
     var keys: [KeySpan]?
+    /// How many eighths a beat is in 9/8 (`BeatSubdivision`); only for a whole file.
+    var eighths: Int?
 }
 
 @available(macOS 27, *)
@@ -179,13 +181,30 @@ final class FileTempo: Sendable {
         }
         let began = Date()
         let started = Task.detached(priority: .utility) { [self] in
-            let analysis = await TempoAnalysis.analyze(file: url)
+            var analysis = await TempoAnalysis.analyze(file: url)
+            if let beats = analysis.beats, !beats.isEmpty, !Task.isCancelled {
+                analysis.eighths = Self.eighths(url: url, beats: beats, bars: analysis.bars)
+            }
             value.withLock { $0 = analysis }
             engineLog(String(format: "tempo: %d beats, %d key ranges in %.1f s", analysis.beats?.count ?? 0,
                              analysis.keys?.count ?? 0, Date().timeIntervalSince(began)))
             done.signal()
         }
         task.withLock { $0 = started }
+    }
+
+    /// On the beats as the click plays them; `nil` for a file that cannot be read.
+    private static func eighths(url: URL, beats: [Double], bars: [Double]?) -> Int? {
+        let mended = BeatRepair.repair(beats)
+        let even = BeatSmoother.smooth(beats: mended, bars: BeatRepair.bars(bars ?? [], on: mended)).beats
+        let rate = 44_100.0
+        guard let mono = monoSamples(url: url, rate: rate) else { return nil }
+        return BeatSubdivision.eighths(mono: mono, rate: rate, beats: even)
+    }
+
+    private static func monoSamples(url: URL, rate: Double) -> [Float]? {
+        guard let (planar, frames) = try? AudioFileLoader.load(url, sampleRate: rate) else { return nil }
+        return (0..<frames).map { (planar[$0] + planar[frames + $0]) / 2 }
     }
 
     /// Beats and keys, when the analysis ends; `nil` where it failed.

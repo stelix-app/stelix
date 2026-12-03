@@ -54,6 +54,8 @@ struct LineCodecTests {
                                 waveforms: [.vocals: [0, 0.5, 1]])),
         .stemsReady(StemsResult(folder: "/f", files: [.vocals: "vocals.wav"], duration: 10,
                                 waveforms: [.vocals: [0, 0.5, 1]], beats: [0.25, 0.95, 1.65])),
+        .stemsReady(StemsResult(folder: "/f", files: [.vocals: "vocals.wav"], duration: 10,
+                                waveforms: [.vocals: [0, 0.5, 1]], beats: [0.25, 0.95, 1.65], eighths: 3)),
         .stemsReady(StemsResult(folder: "/f", files: [.vocals: "vocals.wav"], duration: 30,
                                 waveforms: [.vocals: [0, 0.5, 1]],
                                 keyScan: KeyScan(duration: 30, windows: [KeyWindow(index: 0, key: MusicalKey(pitchClass: 9, mode: .minor)),
@@ -157,6 +159,23 @@ struct LineCodecTests {
         #expect(line.count * 4 < LineDecoder<Event>.maxLineBytes)
         var decoder = LineDecoder<Event>()
         #expect(try decoder.feed(line).first?.get() == event)
+    }
+
+    @Test func theEighthsTravelWithTheStems() throws {
+        let result = StemsResult(folder: "/f", files: [:], duration: 10, waveforms: [:], beats: [0.5, 1], eighths: 3)
+        #expect(result.eighths == 3)
+        let line = try LineCodec.encode(Event.stemsReady(result))
+        var decoder = LineDecoder<Event>()
+        guard case .stemsReady(let read) = try decoder.feed(line).first?.get() else { return #expect(Bool(false)) }
+        #expect(read.eighths == 3)
+    }
+
+    /// Stems from an engine that did not read the eighths.
+    @Test func stemsWithoutTheEighthsDecode() throws {
+        let line = #"{"folder":"/f","files":{},"duration":10,"waveforms":{},"beats":[0.5,1]}"#
+        let result = try JSONDecoder().decode(StemsResult.self, from: Data(line.utf8))
+        #expect(result.eighths == nil)
+        #expect(result.beats == [0.5, 1])
     }
 
     @Test func emptyLinesAreSkipped() throws {

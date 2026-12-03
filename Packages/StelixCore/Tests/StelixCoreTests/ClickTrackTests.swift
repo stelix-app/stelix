@@ -110,8 +110,9 @@ struct ClickTrackTests {
     private static func meter(_ beats: Int, _ unit: Int, bpm: Double? = nil) -> ClickMeter {
         ClickMeter(meter: Meter(beats: beats, unit: unit), bpm: bpm)
     }
-    private static func hits(_ beats: [Double], bars: [Double]?, _ meter: ClickMeter, duration: Double = 10) -> [ClickTrack.Hit] {
-        ClickTrack.hits(beats: beats, bars: bars, meter: meter, duration: duration, sampleRate: rate)
+    private static func hits(_ beats: [Double], bars: [Double]?, _ meter: ClickMeter, duration: Double = 10,
+                             eighths: Int? = nil) -> [ClickTrack.Hit] {
+        ClickTrack.hits(beats: beats, bars: bars, meter: meter, duration: duration, sampleRate: rate, eighths: eighths)
     }
 
     @Test func autoIsApplesBeatsAndBars() {
@@ -282,7 +283,8 @@ struct ClickTrackTests {
         #expect(Meter(beats: 6, unit: 4)?.fit(appleBar: 2).unitsPerBeat == 1)
         #expect(Meter(beats: 12, unit: 16)?.fit(appleBar: 4).unitsPerBeat == 4)
         #expect(Meter(beats: 8, unit: 8)?.fit(appleBar: 4).unitsPerBeat == 2)
-        #expect(Meter(beats: 8, unit: 4)?.fit(appleBar: 4) == Meter.Fit(unitsPerBeat: 1, restartsOnApplesBars: false, fits: true))
+        #expect(Meter(beats: 8, unit: 4)?.fit(appleBar: 4)
+            == Meter.Fit(unitsPerBeat: 1, restartsOnApplesBars: false, fits: true, applesBars: 2))
         #expect(Meter(beats: 2, unit: 4)?.fit(appleBar: 4) == Meter.Fit(unitsPerBeat: 1, restartsOnApplesBars: true, fits: true))
         #expect(Meter(beats: 5, unit: 4)?.fit(appleBar: 4).fits == false)
         #expect(Meter(beats: 3, unit: 8)?.fit(appleBar: 3).fits == false)
@@ -305,14 +307,141 @@ struct ClickTrackTests {
         }
     }
 
-    /// Every other meter takes Apple's beat as a quarter, whatever its bar and tempo; 3/8, 6/8 and 12/8 too without bars.
-    @Test(arguments: [(9, 8, 2.0), (7, 8, 2), (8, 8, 2), (6, 4, 1), (4, 4, 1), (12, 16, 4)])
+    /// Every other meter takes Apple's beat as a quarter, whatever its bar and tempo; 3/8, 6/8, 9/8 and 12/8 too without bars.
+    @Test(arguments: [(7, 8, 2.0), (8, 8, 2), (6, 4, 1), (4, 4, 1), (12, 16, 4)])
     func theOtherMetersTakeApplesBeatAsAQuarter(_ beats: Int, _ unit: Int, _ perBeat: Double) throws {
         let meter = try #require(Meter(beats: beats, unit: unit))
         for bar in [3, 4, 6] {
             for bpm in [60.0, 190] { #expect(meter.fit(appleBar: bar, appleBPM: bpm).unitsPerBeat == perBeat) }
         }
         for beats in [3, 6, 12] { #expect(Meter(beats: beats, unit: 8)?.fit(appleBar: nil, appleBPM: 190).unitsPerBeat == 2) }
+    }
+
+    /// In 9/8 Apple's beat is as many eighths as the audio says, whatever its bar and tempo. Every other meter never
+    /// asks.
+    @Test(arguments: [3, 4], [60.0, 115, 132, 190])
+    func nineEightCountsTheEighthsTheAudioTells(_ appleBar: Int, _ appleBPM: Double) throws {
+        let nine = try #require(Meter(beats: 9, unit: 8))
+        for eighths in [1, 2, 3] {
+            #expect(nine.fit(appleBar: appleBar, appleBPM: appleBPM, eighths: eighths).unitsPerBeat == Double(eighths))
+        }
+        for (beats, unit) in [(3, 8), (6, 8), (12, 8), (7, 8), (9, 4), (9, 16), (3, 4), (4, 4)] {
+            let other = try #require(Meter(beats: beats, unit: unit))
+            #expect(other.fit(appleBar: appleBar, appleBPM: appleBPM, eighths: 1)
+                == other.fit(appleBar: appleBar, appleBPM: appleBPM), "\(other.text)")
+        }
+    }
+
+    /// Where the audio does not say: on bars of 3 or 6 a fast beat is an eighth, as in 6/8, and a slower one a dotted
+    /// quarter, Apple's bar being the typed one; on any other bar a quarter, as without bars.
+    @Test(arguments: [(3, 190.0, 1.0), (3, 131, 1), (6, 150, 1), (3, 130, 3), (3, 103, 3), (3, 60, 3), (6, 100, 3), (4, 190, 2),
+                      (4, 100, 2), (2, 60, 2)])
+    func nineEightWithoutTheAudio(_ appleBar: Int, _ appleBPM: Double, _ perBeat: Double) throws {
+        let nine = try #require(Meter(beats: 9, unit: 8))
+        #expect(nine.fit(appleBar: appleBar, appleBPM: appleBPM).unitsPerBeat == perBeat)
+        #expect(nine.fit(appleBar: nil, appleBPM: appleBPM).unitsPerBeat == 2)
+        #expect(nine.fit(appleBar: appleBar).unitsPerBeat == 2)
+    }
+
+    /// Nine eighths over three of Apple's bars: the bars are counted, so after one of four beats the accent is still on
+    /// a bar, the third from the one before, and not also a beat before it.
+    @Test func nineEightCountsApplesBars() {
+        let beats = (0..<31).map { Double($0) * 0.4 }
+        let bars = [0, 3, 6, 9, 13, 16, 19, 22, 25, 28].map { beats[$0] }
+        #expect(Self.accents(Self.hits(beats, bars: bars, Self.meter(9, 8), eighths: 1)) == [0, 9, 19, 28])
+        #expect(Self.accents(Self.hits(beats, bars: bars, Self.meter(9, 8), eighths: nil)) == [0, 9, 19, 28])
+        // The other meters count on: 6/8 in eighths.
+        #expect(Self.accents(Self.hits(beats, bars: bars, Self.meter(6, 8))) == [0, 6, 12, 18, 24, 30])
+    }
+
+    /// A bar of Apple's far longer than the others still has an accent on every nine.
+    @Test func nineEightCountsOnThroughALongBar() {
+        let beats = (0..<31).map { Double($0) * 0.4 }
+        let bars = [0, 3, 6, 9, 27].map { beats[$0] }
+        #expect(Self.accents(Self.hits(beats, bars: bars, Self.meter(9, 8), eighths: 1)) == [0, 9, 18, 27])
+    }
+
+    /// Where the audio does not say, a bar of three slow beats is nine eighths, the accent on each of Apple's bars.
+    @Test func nineEightWithoutTheAudioFollowsApplesBars() {
+        let beats = (0..<13).map { Double($0) * 0.6 }
+        let bars = [0.6, 2.4, 4.2, 6.0]
+        let hits = Self.hits(beats, bars: bars, Self.meter(9, 8))
+        #expect(hits.count == 12 * 3 + 1)
+        #expect(Self.accents(hits) == [3, 12, 21, 30])
+    }
+
+    /// A 9/8 track in three dotted quarters to Apple's bar: nine eighths to the bar, which is Apple's. Counted in
+    /// eighths, three to Apple's bar: a click on each of its beats, the accent on every third bar.
+    @Test func nineEightHasNineClicksToTheBar() {
+        let dotted = (0..<13).map { Double($0) * 0.9 }
+        let dottedBars = stride(from: 0, to: 13, by: 3).map { dotted[$0] }
+        let cut = Self.hits(dotted, bars: dottedBars, Self.meter(9, 8), eighths: 3)
+        #expect(cut.count == 12 * 3 + 1)
+        #expect(Self.seconds(cut).enumerated().allSatisfy { abs($0.element - Double($0.offset) * 0.3) < 0.001 })
+        #expect(Self.accents(cut) == [0, 9, 18, 27, 36])
+        let eighth = (0..<28).map { Double($0) * 0.3 }
+        let eighthBars = stride(from: 0, to: 28, by: 3).map { eighth[$0] }
+        let kept = Self.hits(eighth, bars: eighthBars, Self.meter(9, 8), eighths: 1)
+        #expect(kept.count == eighth.count)
+        #expect(zip(Self.seconds(kept), eighth).allSatisfy { abs($0 - $1) < 0.001 })
+        #expect(Self.accents(kept) == [0, 9, 18, 27])
+    }
+
+    /// Beats of `lengths` seconds each, so many of them, one stretch after the other, from 0.
+    private static func stretches(_ lengths: [(seconds: Double, beats: Int)]) -> [Double] {
+        lengths.reduce(into: [0.0]) { beats, stretch in
+            for _ in 0..<stretch.beats { beats.append(beats.last! + stretch.seconds) }
+        }
+    }
+
+    /// Where Apple's beat becomes another note for a while, the eighth keeps its length: a 9/8 track counted in quarters
+    /// and, for a stretch, in dotted quarters has its eighths evenly spaced throughout.
+    @Test(arguments: [(2, 0.5, 0.75), (1, 0.25, 0.5), (3, 0.75, 0.25), (3, 0.75, 0.5), (2, 0.5, 0.25)])
+    func nineEightKeepsTheEighthWhereTheBeatChanges(_ eighths: Int, _ usual: Double, _ other: Double) {
+        let beats = Self.stretches([(usual, 60), (other, 24), (usual, 60)])
+        let times = Self.seconds(Self.hits(beats, bars: [0], Self.meter(9, 8), duration: 200, eighths: eighths))
+        #expect(abs(times.last! - beats.last!) < 0.001)
+        #expect(zip(times, times.dropFirst()).allSatisfy { abs($1 - $0 - 0.25) < 0.001 })
+    }
+
+    /// The accent goes on every nine eighths through the stretch, whatever bars Apple has there.
+    @Test func nineEightCountsOnWhereTheBeatChanges() {
+        let beats = Self.stretches([(0.75, 60), (0.25, 36), (0.75, 60)])
+        let bars = stride(from: 0, to: beats.count, by: 3).map { beats[$0] }
+        let hits = Self.hits(beats, bars: bars, Self.meter(9, 8), duration: 200, eighths: 3)
+        let accents = Self.accents(hits)
+        #expect(accents.first == 0)
+        #expect(zip(accents, accents.dropFirst()).allSatisfy { $1 - $0 == 9 })
+    }
+
+    /// Not for a few beats, nor for a stretch that is no whole number of eighths, nor for a tempo that moves a little,
+    /// nor where the audio does not tell.
+    @Test func nineEightKeepsItsReadingOtherwise() {
+        func count(_ stretches: [(seconds: Double, beats: Int)], eighths: Int?) -> Int {
+            Self.hits(Self.stretches(stretches), bars: [0], Self.meter(9, 8), duration: 200, eighths: eighths).count
+        }
+        #expect(count([(0.5, 60), (0.75, 8), (0.5, 60)], eighths: 2) == 128 * 2 + 1)
+        #expect(count([(0.25, 60), (0.375, 24), (0.25, 60)], eighths: 1) == 144 + 1)
+        #expect(count([(0.5, 60), (0.6, 24), (0.5, 60)], eighths: 2) == 144 * 2 + 1)
+        #expect(count([(0.5, 60), (0.75, 24), (0.5, 60)], eighths: nil) == 144 * 2 + 1)
+    }
+
+    /// Every other meter takes the beats as they come.
+    @Test(arguments: [(3, 4), (4, 4), (3, 8), (6, 8), (7, 8), (12, 8), (9, 4), (9, 16)])
+    func otherMetersNeverChangeReading(_ count: Int, _ unit: Int) {
+        let beats = Self.stretches([(0.5, 60), (0.75, 24), (0.5, 60)])
+        let bars = stride(from: 0, to: beats.count, by: 3).map { beats[$0] }
+        #expect(Self.hits(beats, bars: bars, Self.meter(count, unit), duration: 200, eighths: 2)
+            == Self.hits(beats, bars: bars, Self.meter(count, unit), duration: 200))
+    }
+
+    /// The tempo of a 9/8 track counts the dotted quarter, whichever note Apple's beat is.
+    @Test(arguments: [(1, 132.0, 44.0), (2, 90, 60), (3, 66, 66)])
+    func nineEightTempoIsTheDottedQuarter(_ eighths: Int, _ appleBPM: Double, _ dotted: Double) throws {
+        let beats = (0..<60).map { Double($0) * 60 / appleBPM }
+        let bars = stride(from: 0, to: 60, by: 3).map { beats[$0] }
+        let bpm = try #require(ClickTrack.autoBPM(beats: beats, bars: bars, meter: Meter(beats: 9, unit: 8), eighths: eighths))
+        #expect(abs(bpm - dotted) < 0.01)
     }
 
     /// A track Apple counts in dotted quarters, 4 to its bar: three eighths in each of its beats; 12/8 is its bar, 6/8

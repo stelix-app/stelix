@@ -326,6 +326,100 @@ struct LiveClickPlannerTests {
         #expect(Set(Self.gaps(clicks.filter(\.accent)).map { ($0 * 1000).rounded() }) == [375 * Double(beats)])
     }
 
+    /// 9/8 on windows whose audio tells how many eighths the beat is: those eighths, the tempo in dotted quarters.
+    @Test(arguments: [(1, 0.45, 3, 450.0), (2, 0.6, 3, 300), (3, 0.6, 3, 200), (3, 0.6, 4, 200), (1, 0.45, 4, 450)])
+    func nineEightTakesTheEighthsTheAudioTells(_ eighths: Int, _ period: Double, _ perBar: Int, _ gap: Double) {
+        var planner = LiveClickPlanner(rate: Self.rate, meter: ClickMeter(meter: Meter(beats: 9, unit: 8)))
+        let clicks = Self.drive(&planner, from: 6, to: 40) {
+            var window = Self.steady(period: period, first: 0.07, end: $0, perBar: perBar)
+            window.eighths = eighths
+            return window
+        }
+        #expect(clicks.count > 50)
+        #expect(Set(Self.gaps(clicks).map { ($0 * 1000).rounded() }) == [gap])
+        #expect(abs(planner.bpm! - 60 / (gap * 3 / 1000)) < 0.01)
+    }
+
+    /// Nine eighths over three of Apple's bars: when the bars come a beat later (a held beat the click lost), the accent
+    /// is back on one within a few analyses, and stays.
+    @Test(arguments: [1, 2])
+    func nineEightGoesBackOntoApplesBars(_ shift: Int) {
+        var planner = LiveClickPlanner(rate: Self.rate, meter: ClickMeter(meter: Meter(beats: 9, unit: 8)))
+        let clicks = Self.drive(&planner, from: 6, to: 90) {
+            var window = Self.steady(period: 0.45, first: 0.07, end: $0, perBar: 3, barOffset: $0 < 40 ? 0 : shift)
+            window.eighths = 1
+            return window
+        }
+        func unit(_ click: Click) -> Int { Int(((Double(click.frame) / Self.rate - 0.07) / 0.45).rounded()) }
+        let accents = clicks.filter(\.accent)
+        let before = accents.filter { Double($0.frame) < 38 * Self.rate }
+        let after = accents.filter { Double($0.frame) > 55 * Self.rate }
+        #expect(before.count > 4 && before.allSatisfy { LiveClickPlanner.modulo(unit($0), 3) == 0 })
+        #expect(after.count > 5 && after.allSatisfy { LiveClickPlanner.modulo(unit($0) - shift, 3) == 0 })
+        #expect(zip(after, after.dropFirst()).allSatisfy { unit($1) - unit($0) == 9 })
+    }
+
+    /// One window with its bars elsewhere does not move the accent.
+    @Test func nineEightDoesNotFollowOneWindow() {
+        var planner = LiveClickPlanner(rate: Self.rate, meter: ClickMeter(meter: Meter(beats: 9, unit: 8)))
+        let clicks = Self.drive(&planner, from: 6, to: 90) {
+            var window = Self.steady(period: 0.45, first: 0.07, end: $0, perBar: 3, barOffset: $0 == 50 ? 1 : 0)
+            window.eighths = 1
+            return window
+        }
+        let accents = clicks.filter { $0.accent && Double($0.frame) > 20 * Self.rate }
+        #expect(accents.count > 10)
+        #expect(accents.allSatisfy { LiveClickPlanner.modulo(Int(((Double($0.frame) / Self.rate - 0.07) / 0.45).rounded()), 3) == 0 })
+    }
+
+    /// 9/8 whose audio does not tell, on fast bars of 3: the beats themselves.
+    @Test func nineEightWithoutTheAudioOnFastWindowsOfThree() {
+        var planner = LiveClickPlanner(rate: Self.rate, meter: ClickMeter(meter: Meter(beats: 9, unit: 8)))
+        let clicks = Self.drive(&planner, from: 6, to: 40) { Self.steady(period: 0.315, first: 0.07, end: $0, perBar: 3) }
+        #expect(clicks.count > 50)
+        #expect(Set(Self.gaps(clicks).map { ($0 * 1000).rounded() }) == [315])
+    }
+
+    /// Set while the click plays, 9/8 counts the eighths of the windows before it too.
+    @Test func nineEightAfterAnotherMeterKeepsWhatTheAudioTold() {
+        var planner = LiveClickPlanner(rate: Self.rate)
+        _ = Self.drive(&planner, from: 6, to: 60) {
+            var window = Self.steady(period: 0.45, end: $0, perBar: 3)
+            window.eighths = 1
+            return window
+        }
+        let clicks = planner.setMeter(ClickMeter(meter: Meter(beats: 9, unit: 8)), now: Self.frame(59.6))
+        #expect(!clicks.isEmpty)
+        #expect(Set(Self.gaps(clicks).map { ($0 * 1000).rounded() }) == [450])
+    }
+
+    /// The other meters, Auto and a typed tempo do not look at the eighths the audio tells.
+    @Test(arguments: [ClickMeter(), ClickMeter(meter: Meter(beats: 6, unit: 8)), ClickMeter(meter: Meter(beats: 12, unit: 8)),
+                      ClickMeter(meter: Meter(beats: 4, unit: 4)), ClickMeter(meter: Meter(beats: 9, unit: 16)),
+                      ClickMeter(meter: Meter(beats: 9, unit: 8), bpm: 60)])
+    func theOtherMetersDoNotAskTheAudio(_ meter: ClickMeter) {
+        func heard(_ eighths: Int?) -> [Click] {
+            var planner = LiveClickPlanner(rate: Self.rate, meter: meter)
+            return Self.drive(&planner, from: 6, to: 30) {
+                var window = Self.steady(period: 0.6, end: $0, perBar: 3)
+                window.eighths = eighths
+                return window
+            }
+        }
+        #expect(heard(1) == heard(nil))
+        #expect(heard(3) == heard(nil))
+    }
+
+    /// A window of audio is read for its eighths, on the beats as the clicks use them.
+    @Test func anAppleWindowReadsItsEighths() throws {
+        let audio = BeatSubdivisionTests.nineEight(eighth: 0.25, seconds: 8, rate: Self.rate)
+        let beats = BeatSubdivisionTests.beats(every: 3, eighth: 0.25, seconds: 8)
+        let window = try #require(LiveClickPlanner.Analysis(apple: beats, bars: [], start: 500_000, mono: audio, rate: Self.rate))
+        #expect(window.eighths == 3)
+        #expect(window.end == 500_000 + Double(audio.count))
+        #expect(window.beats.first == 500_000 + 0.3 * Self.rate)
+    }
+
     /// 3/8 is half a 6/8 on windows of four fast beats too: the same eighths, the accent every 3.
     @Test func threeEightFromTheBarWhenTheWindowHearsAnotherBeat() {
         var planner = LiveClickPlanner(rate: Self.rate, meter: ClickMeter(meter: Meter(beats: 3, unit: 8)))

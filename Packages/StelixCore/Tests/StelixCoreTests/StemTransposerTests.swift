@@ -365,6 +365,24 @@ struct StemSaverTransposeTests {
         #expect(click[Int(0.4 * TestWAV.rate) * 2..<Int(0.49 * TestWAV.rate) * 2].allSatisfy { $0 == 0 })
     }
 
+    /// The saved 9/8 click has the eighths the audio told: three to a beat of 0.6 s.
+    @Test func savedNineEightFollowsTheEighths() throws {
+        let f = try Self.fixture()
+        defer { try? FileManager.default.removeItem(at: f.base) }
+        var result = try Self.withClick(f)
+        result.beats = [0.25, 0.85, 1.45]
+        result.eighths = 3
+        let folder = try StemSaver.save(result, recording: nil, sourceName: "a.mp3", root: f.root, date: Self.date(),
+                                        names: Self.english, recordingName: "recording.wav",
+                                        clickMeter: ClickMeter(meter: Meter(beats: 9, unit: 8)))
+        let click = try TestWAV.read(folder.appending(path: "click.wav"))
+        for second in [0.25, 0.45, 0.65, 0.85] {
+            let frame = Int(second * TestWAV.rate) + 20
+            #expect(abs(click[frame * 2]) > 0.05, "\(second)")
+        }
+        #expect(click[Int(0.55 * TestWAV.rate) * 2..<Int(0.64 * TestWAV.rate) * 2].allSatisfy { $0 == 0 })
+    }
+
     /// A clip without beats has no click, and the folder has none.
     @Test func noClickNoFile() throws {
         let f = try Self.fixture()
