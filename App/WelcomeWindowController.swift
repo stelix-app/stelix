@@ -26,13 +26,14 @@ import SwiftUI
         self.onDone = onDone
     }
 
-    /// In front and with the keyboard. Where macOS does not let Stelix have it (opened at login), in front.
+    /// In front and with the keyboard. `NSApp.activate()` is not enough: the app in front has to yield, and when
+    /// Stelix has just been launched it does not, so the window would open without the keyboard.
     func show() {
         guard window == nil else { return }
         let window = makeWindow()
         self.window = window
         window.center()
-        NSApp.activate()
+        NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()
         // No ring around the first button.
