@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/hero.png" alt="Three Stelix panels. Original: Stelix is asleep and the Mac sounds as usual. Live: the Intermediate model, 0.98 seconds behind, four stems with their volume sliders, the BPM, the key and the transpose. Studio: a recording separated at the Pro level into six stems, each with its slider and waveform, with the same BPM, key and transpose.">
+  <img src="assets/hero.png" alt="Three Stelix panels. Original: Stelix is asleep and the Mac sounds as usual. Live: the Intermediate model, 0.98 seconds behind, four stems and the click with their volume sliders, and the Controls box with the BPM and the key. Studio: a recording separated at the Pro level into six stems and the click, each with its slider and waveform, with the Controls box and the Save button.">
 </p>
 
 Stelix is an **always-ready** menu bar app for Apple silicon Mac computers that splits the audio of your Mac into stems: vocals, drums, bass and the rest. It does it **live**, while the music plays, or from a recording or a file, with higher quality and six stems.
@@ -27,9 +27,11 @@ Stelix is an **always-ready** menu bar app for Apple silicon Mac computers that 
 ## ✨ What it does
 
 - 🎚️ **Live.** Whatever your Mac plays, split into 4 stems (vocals, drums, bass, other), about one second behind on a fast Mac. Turn each stem up or down, hold one to hear it alone, or pick a preset such as "Vocals Only". Works with any app, with no audio driver to install.
-- 🎛️ **Studio.** Record what your Mac plays, or drop an audio file, and get 6 stems (vocals, drums, bass, guitar, piano, other). Play them in the built-in player and save them as WAV files in `~/Music/Stelix`.
-- 🎼 **Transpose.** Move Live and Studio up or down by up to 12 semitones, while the drums stay as they are. In Live it adds about 0.1 seconds to the delay. In Studio, the "Save" button writes the transposed stems to a separate folder.
-- 🥁 **BPM and key.** On macOS 27 and later, Live and Studio show the tempo and the key under the stems, and both follow the song when they change. The key follows the transpose too. They come from Apple's on-device Music Understanding framework, so earlier versions of macOS don't show them.
+- 🎛️ **Studio.** Record what your Mac plays, or drop an audio file, and get 6 stems (vocals, drums, bass, guitar, piano, other). Play them in the built-in player and save them as WAV files in `~/Music/Stelix`: every save of the same stems goes into one folder, and each file name says what changed, such as `vocals(+3st_80%).wav`.
+- 🎼 **Transpose.** Move Live and Studio up or down by up to 12 semitones, while the drums stay as they are. In Live it adds about 0.1 seconds to the delay. In Studio, "Save" writes the transposed stems.
+- ⏩ **Speed.** Play the stems in Studio from 20% to 200% without changing the pitch. "Save" writes them at the speed you hear.
+- 🥁 **BPM and key.** On macOS 27 and later, Live and Studio show the tempo and the key under the stems, in the header of the Controls box, and both follow the song when they change. The key follows the transpose too. They come from Apple's on-device Music Understanding framework, so earlier versions of macOS don't show them.
+- ⏱️ **Click.** On macOS 27 and later, Live and Studio have a click on the beats of the song, off until you turn it on. Choose the meter, the tempo, the accent and the note, or load a sound of your own from an audio file. In Studio it follows the song when the tempo changes; in Live it works best with a steady tempo. It comes from the same framework.
 - 🌙 **Original.** The app sleeps and your Mac sounds as usual: no background process, 0% CPU, about 20 MB of memory (about 40 MB after an hour of Live). The separation engine runs only while you are in Live or Studio.
 - 🔒 **On your Mac.** Everything runs on your Mac. Audio never leaves it.
 
@@ -52,6 +54,7 @@ In Original the app is not in the audio path at all: no background process, no a
 - A Mac with Apple silicon.
 - macOS 15 or later. Before macOS 26 the app has the look that came before Liquid Glass.
 - About 2.3 GB of free space for all the models.
+- macOS 27 or later for the BPM, the key and the click.
 
 How fast it runs depends on your Mac: see [Performance](#-performance).
 
@@ -110,6 +113,7 @@ Measured on a MacBook Pro M3 Max (30 GPU cores, 36 GB of memory) on macOS 27:
 - On the Macs not tried yet, Live may have more delay than on the M3 Max, and Pro may not start (see [Performance](#-performance)).
 - The BPM can be half, double or one and a half times the tempo you would tap, as with any tempo detector, and on speech or noise it may show a number anyway. In Live it is the tempo around what you are hearing, updated every 4 seconds, only while the panel is open.
 - The key is right on most songs. On very complex music, such as songs that move between keys or use unusual harmony, it can be wrong: for example it may show the relative minor (Cm) instead of the major key (E♭). When Stelix is not sure, it shows "—".
+- The click and its accent follow the beats and the bars that Apple's framework finds. In odd meters such as 5/4, 7/8 or 9/8, choose the meter by hand; the accent can still fall on the wrong beat. In Live, when a song follows another without a pause, the accent usually takes 10 to 15 seconds to find the first beat again, sometimes up to 30.
 - Some apps write WAV files whose length field is left empty while recording: those cannot be opened. Save them again with any audio editor.
 
 ## 🧠 Models
@@ -140,7 +144,7 @@ If a source disappears, the app says so and offers **Add Model…**, which accep
 
 ## 🤖 About the AI in this app
 
-The stems are computed by machine learning models. They are an estimate, not the original multitrack: expect artifacts and some bleed between stems. Files saved by Studio are AI-processed versions of the audio you gave it, and each of them says so in its own metadata: the WAV's software and comment fields name the app and the model that separated it, for example "Stem separated by an AI model (htdemucs_6s)".
+The stems are computed by machine learning models. They are an estimate, not the original multitrack: expect artifacts and some bleed between stems. The stems saved by Studio are AI-processed versions of the audio you gave it, and each of them says so in its own metadata: the WAV's software and comment fields name the app and the model that separated it, for example "Stem separated by an AI model (htdemucs_6s)".
 
 ## 🎵 Music and copyright
 
@@ -153,7 +157,7 @@ The app separates whatever your Mac plays and whatever file you give it. Having 
 
 1. In the app's settings turn off "Open Stelix at login", then quit the app.
 2. Delete `/Applications/Stelix.app`.
-3. Delete the models: `~/Library/Application Support/Stelix`.
+3. Delete the models and the click's sounds: `~/Library/Application Support/Stelix`.
 4. Delete the preferences: `defaults delete io.github.stelix-app.stelix`.
 5. Optionally reset the audio permission: `tccutil reset AudioCapture io.github.stelix-app.stelix`.
 
