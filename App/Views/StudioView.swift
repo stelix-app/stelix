@@ -193,13 +193,16 @@ struct StudioView: View {
                                            canRaise: studio.transpose.canRaise, canLower: studio.transpose.canLower,
                                            onRaise: { studio.raiseTranspose() }, onLower: { studio.lowerTranspose() },
                                            onSet: { studio.setTranspose($0) })
-                            StepperControl(label: Copy.speed, rangeLabel: Copy.speedRange,
-                                           value: studio.speed, format: Copy.speedValue,
-                                           parse: { Speed(typed: $0) }, spoken: Copy.speedSpoken,
-                                           canRaise: studio.speed.canRaise, canLower: studio.speed.canLower,
-                                           onRaise: { studio.raiseSpeed() }, onLower: { studio.lowerSpeed() },
-                                           onSet: { studio.setSpeed($0) })
+                            TuningControl(heard: studio.heardTuning, chosen: studio.tuningChosen,
+                                          onChoose: { studio.chooseTuning($0) },
+                                          onBackToTheSong: { studio.tuningBackToTheSong() })
                         }
+                        StepperControl(label: Copy.speed, rangeLabel: Copy.speedRange,
+                                       value: studio.speed, format: Copy.speedValue,
+                                       parse: { Speed(typed: $0) }, spoken: Copy.speedSpoken,
+                                       canRaise: studio.speed.canRaise, canLower: studio.speed.canLower,
+                                       onRaise: { studio.raiseSpeed() }, onLower: { studio.lowerSpeed() },
+                                       onSet: { studio.setSpeed($0) })
                         if result.tracks.contains(.click) {
                             ClickControls(meter: studio.shownMeter(result), detected: studio.detectedMeter(result),
                                           fromSong: studio.clickMeter.meter == nil,

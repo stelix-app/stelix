@@ -75,6 +75,10 @@ import StelixCore
     private(set) var key: MusicalKey?
     /// Back to 0 with every new engine: leaving the Live and coming back starts at 0.
     private(set) var transpose: Transpose = .off
+    /// The tuning: the song's, read by the engine with the panel open (always, while one is chosen), the one the user
+    /// chose if any, and the offset the engine plays. Like the transpose it starts over with every new engine; a chosen
+    /// tuning stays from song to song, each song getting its own offset.
+    private(set) var tuning = TuningSetting()
     /// The Live click's meter, tempo and accent. The accent is kept across launches, on at first, as in the Studio; the
     /// meter and the tempo are Auto each time Live starts.
     private(set) var clickMeter: ClickMeter {
@@ -138,6 +142,20 @@ import StelixCore
         guard value != transpose else { return }
         transpose = value
         controller?.send(.setTranspose(semitones: value.semitones))
+    }
+
+    /// The tuning to hear, from the panel.
+    func chooseTuning(_ heard: HeardTuning) { changeTuning { $0.choose(heard) } }
+
+    /// ↺: each song as it is, again.
+    func tuningBackToTheSong() { changeTuning { $0.backToTheSong() } }
+
+    /// Tells the engine what changed: whether a chosen tuning must be read with the panel closed, and the offset.
+    private func changeTuning(_ change: (inout TuningSetting) -> Void) {
+        let before = tuning
+        change(&tuning)
+        if before.isChosen != tuning.isChosen { controller?.send(.holdTuning(tuning.isChosen)) }
+        if before.offset != tuning.offset { controller?.send(.setPitchOffset(tenths: tuning.offset.tenths)) }
     }
 
     // MARK: - The click
@@ -234,6 +252,8 @@ import StelixCore
     var startCommands: [Command] {
         [.startLive(level: level, mix: mix), .setClickMeter(clickMeter)] + clickSoundCommands
             + (transpose.isOff ? [] : [.setTranspose(semitones: transpose.semitones)])
+            + (tuning.isChosen ? [.holdTuning(true)] : [])
+            + (tuning.offset.isZero ? [] : [.setPitchOffset(tenths: tuning.offset.tenths)])
     }
 
     /// A new engine is about to be born: nothing the old one said is valid anymore. Live starts with the click off, its
@@ -254,19 +274,22 @@ import StelixCore
         clickTempo = nil
         clickSyncing = false
         key = nil
+        tuning = TuningSetting()
         transpose = .off
     }
 
     /// Telemetry on only while the panel is open.
     func setPanelOpen(_ open: Bool) {
         panelOpen = open
-        // With the panel closed the engine sends no tempo or key (it analyzes only for the click): an old number must
-        // not show on reopening. If the music did not pause meanwhile, the engine sends the key again at once.
+        // With the panel closed the engine sends no tempo or key (it analyzes only for the click), nor the tuning unless
+        // one is chosen: an old number must not show on reopening. If the music did not pause meanwhile, the engine sends
+        // the key and the tuning again at once. A chosen tuning keeps its offset meanwhile.
         if !open {
             tempo = nil
             clickTempo = nil
             clickSyncing = false
             key = nil
+            changeTuning { $0.read(nil) }
         }
         controller?.send(.setTelemetry(open))
     }
@@ -296,6 +319,8 @@ import StelixCore
             clickSyncing = syncing
         case .key(let value):
             key = value
+        case .tuning(let value):
+            changeTuning { $0.read(value) }
         case .failure(let failure):
             if failure.code == "measure" { measurement = .failed(failure) }
         default:

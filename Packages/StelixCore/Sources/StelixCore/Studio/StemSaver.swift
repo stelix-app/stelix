@@ -19,9 +19,9 @@ public enum StemSaver {
     /// made it (`WavInfo`). Only the copies: the temporary stems are open in the player. The
     /// recording is the audio as it was captured, and stays as it is.
     ///
-    /// With a `transpose` other than 0 the drums and the recording are copied as they are, the other 5 stems go
-    /// through `StemTransposer`, in parallel. With a `speed` other than 100% all 6 stems go through it, the drums with
-    /// 0 semitones; the recording is still copied as it is. `progress` gets 0...1 at most every 1%, ending
+    /// With a `transpose` or a `pitchOffset` other than 0 the drums and the recording are copied as they are, the
+    /// other 5 stems go through `StemTransposer`, in parallel. With a `speed` other than 100% all 6 stems go through
+    /// it, the drums at pitch 0; the recording is still copied as it is. `progress` gets 0...1 at most every 1%, ending
     /// at 1; `cancel` stops it with `CancellationError`, and the folder goes as after any error.
     ///
     /// The click, when the clip has one, is always saved too, like the drums: never transposed.
@@ -33,6 +33,7 @@ public enum StemSaver {
                             root: URL = StudioFolder.defaultRoot, date: Date,
                             names: (Stem) -> String, recordingName: String,
                             provenance: StemProvenance? = nil, transpose: Transpose = .off,
+                            pitchOffset: PitchOffset = .zero,
                             speed: Speed = .normal, clickMeter: ClickMeter = .auto,
                             clickSound: ClickSound = .standard, into existing: URL? = nil,
                             cancel: SaveCancel? = nil,
@@ -72,14 +73,14 @@ public enum StemSaver {
                 }
                 if fm.fileExists(atPath: saved.path) { continue }
                 written.append(saved)
-                let semitones = stem.followsDrums ? 0 : transpose.semitones
+                let cents = stem.followsDrums ? 0 : PitchShift(transpose: transpose, offset: pitchOffset).cents
                 if stem == .click, let beats = result.beats, !beats.isEmpty {
                     try writeClick(beats: beats, bars: result.bars, eighths: result.eighths, meter: clickMeter,
                                    sound: .standard, like: URL(fileURLWithPath: path), speed: speed, to: saved)
-                } else if semitones == 0 && speed.isNormal {
+                } else if cents == 0 && speed.isNormal {
                     try fm.copyItem(at: URL(fileURLWithPath: path), to: saved)
                 } else {
-                    shifted.append(Shift(source: URL(fileURLWithPath: path), saved: saved, semitones: semitones))
+                    shifted.append(Shift(source: URL(fileURLWithPath: path), saved: saved, cents: cents))
                 }
             }
             if !shifted.isEmpty {
@@ -138,7 +139,7 @@ public enum StemSaver {
     private struct Shift {
         let source: URL
         let saved: URL
-        let semitones: Int
+        let cents: Double
     }
 
     /// One time pitch per stem, all together. The first error stops the others and is thrown.
@@ -153,7 +154,7 @@ public enum StemSaver {
         DispatchQueue.concurrentPerform(iterations: stems.count) { index in
             do {
                 try StemTransposer.transpose(stems[index].source, to: stems[index].saved,
-                                             semitones: stems[index].semitones, speed: speed, cancel: stop) { frames in
+                                             cents: stems[index].cents, speed: speed, cancel: stop) { frames in
                     state.withLock { state in
                         state.done[index] = frames
                         let fraction = total > 0 ? Double(state.done.reduce(0, +)) / Double(total) : 1

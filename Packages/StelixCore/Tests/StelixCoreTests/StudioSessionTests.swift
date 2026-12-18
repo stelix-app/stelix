@@ -944,6 +944,96 @@ struct StudioSessionTests {
         #expect(session.transpose == .off)
     }
 
+    // MARK: Tuning offset
+
+    @Test func pitchOffsetStartsAtZero() {
+        #expect(StudioSession().pitchOffset == .zero)
+    }
+
+    @Test func setPitchOffsetWithoutStemsDoesNothing() {
+        var session = StudioSession()
+        #expect(session.setPitchOffset(PitchOffset(tenths: 318)) == [])
+        #expect(session.pitchOffset == .zero)
+    }
+
+    @Test func setPitchOffsetSendsTenths() {
+        var session = Self.ready()
+        #expect(session.setPitchOffset(PitchOffset(tenths: 318)) == [.setPitchOffset(tenths: 318)])
+        #expect(session.setPitchOffset(PitchOffset(tenths: 318)) == [])
+    }
+
+    @Test func setPitchOffsetWaitsForTheEngine() {
+        var session = Self.ready()
+        session.engineStopped()
+        #expect(session.setPitchOffset(PitchOffset(tenths: 318)) == [])
+        #expect(session.pitchOffset.tenths == 318)
+    }
+
+    /// The same life as the transpose: a new clip goes back to zero, Change model and Retry keep it.
+    @Test func newClipResetsThePitchOffset() {
+        var session = Self.ready()
+        session.setPitchOffset(PitchOffset(tenths: 318))
+        _ = session.load(path: "/m/b.mp3", level: .base)
+        #expect(session.pitchOffset.tenths == 318)
+        _ = session.handle(.stemsReady(Self.result("/m/b")), level: .base)
+        #expect(session.pitchOffset == .zero)
+    }
+
+    @Test func changeModelKeepsAndSendsThePitchOffset() {
+        var session = Self.ready()
+        session.setTranspose(Transpose(semitones: 3))
+        session.setPitchOffset(PitchOffset(tenths: -150))
+        session.setSpeed(Speed(percent: 75))
+        _ = session.changeModel(to: .intermediate)
+        #expect(session.handle(.stemsReady(Self.result("/m/a-int")), level: .base)
+            == [.setTranspose(semitones: 3), .setPitchOffset(tenths: -150), .setSpeed(percent: 75)])
+        #expect(session.pitchOffset.tenths == -150)
+    }
+
+    @Test func retryOfAFailedChangeModelKeepsThePitchOffset() {
+        var session = Self.ready()
+        session.setPitchOffset(PitchOffset(tenths: 318))
+        _ = session.changeModel(to: .intermediate)
+        _ = session.handle(.failure(EngineFailure(.separationFailed)), level: .base)
+        #expect(!session.retry(level: .base).isEmpty)
+        _ = session.handle(.stemsReady(Self.result("/m/a-int")), level: .base)
+        #expect(session.pitchOffset.tenths == 318)
+    }
+
+    @Test func lostStemsResetThePitchOffset() {
+        var session = Self.ready()
+        session.setPitchOffset(PitchOffset(tenths: 318))
+        _ = session.handle(.failure(EngineFailure(.noStems)), level: .base)
+        #expect(session.pitchOffset == .zero)
+    }
+
+    @Test func startCommandsCarryThePitchOffset() {
+        var session = Self.ready()
+        session.setPitchOffset(PitchOffset(tenths: 318))
+        session.engineStopped()
+        #expect(session.startCommands(mix: Self.mix, telemetry: false).contains(.setPitchOffset(tenths: 318)))
+    }
+
+    @Test func startCommandsAtZeroHaveNoPitchOffset() {
+        var session = Self.ready()
+        session.engineStopped()
+        #expect(!session.startCommands(mix: Self.mix, telemetry: false).contains { command in
+            if case .setPitchOffset = command { return true }
+            return false
+        })
+    }
+
+    @Test func otherPitchOffsetIsAnotherSave() {
+        var session = Self.ready()
+        session.markSaved("/m/a")
+        session.setPitchOffset(PitchOffset(tenths: 318))
+        #expect(session.savedFolder == nil && session.canSave)
+        session.markSaved("/m/a", pitchOffset: .zero)
+        #expect(session.savedFolder == nil)
+        session.setPitchOffset(.zero)
+        #expect(session.savedFolder == "/m/a")
+    }
+
     // MARK: Speed
 
     @Test func setSpeedSendsTheCommand() {

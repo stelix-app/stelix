@@ -66,7 +66,7 @@ final class OfflineSeparator: @unchecked Sendable {
         queue.async { [self] in
             let began = Date()
             let url = URL(fileURLWithPath: path)
-            // The beats of the source (the mix, not the drum stem), alongside.
+            // The beats and the tuning of the source (the mix, not the stems), alongside.
             let tempo = FileTempo(url: url)
             state.withLock { $0.tempo = tempo }
             do {
@@ -93,6 +93,8 @@ final class OfflineSeparator: @unchecked Sendable {
                 result.beats = even?.beats
                 result.bars = bars == nil ? nil : even?.bars ?? bars
                 result.eighths = analysis.eighths
+                result.tuning = analysis.tuning
+                result.tuningNotes = analysis.tuningNotes
                 if let found = analysis.beats?.count, let kept = beats?.count, found != kept {
                     engineLog("studio: \(kept - found) beats mended")
                 }

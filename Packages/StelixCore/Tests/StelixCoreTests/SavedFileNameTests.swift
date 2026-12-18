@@ -6,10 +6,26 @@ import Testing
 
 /// What changed a saved file goes in its name, between brackets.
 struct SavedFileNameTests {
-    private static func name(_ stem: Stem, _ base: String, transpose: Int = 0, speed: Int = 100,
+    private static func name(_ stem: Stem, _ base: String, transpose: Int = 0, offset: Int = 0, speed: Int = 100,
                              clickMeter: ClickMeter = .auto, bpm: String? = nil, noAccent: String = "noaccent") -> String {
-        SavedFileName.name(base, stem: stem, transpose: Transpose(semitones: transpose), speed: Speed(percent: speed),
+        SavedFileName.name(base, stem: stem, transpose: Transpose(semitones: transpose),
+                           pitchOffset: PitchOffset(tenths: offset), speed: Speed(percent: speed),
                            clickMeter: clickMeter, heardBPM: bpm, noAccent: noAccent)
+    }
+
+    /// The tuning offset right after the semitones, with its tenth when it has one: two offsets never share a name, so a
+    /// second save never finds the first one's files in its place.
+    @Test func stemsSayTheTuningOffset() {
+        #expect(Self.name(.vocals, "voce.wav", transpose: 3, offset: 320, speed: 80) == "voce(+3st_+32ct_80%).wav")
+        #expect(Self.name(.vocals, "voce.wav", offset: 318) == "voce(+31.8ct).wav")
+        #expect(Self.name(.vocals, "voce.wav", offset: 324) == "voce(+32.4ct).wav")
+        #expect(Self.name(.bass, "basso.wav", offset: -150) == "basso(-15ct).wav")
+        #expect(Self.name(.bass, "basso.wav", offset: -3) == "basso(-0.3ct).wav")
+    }
+
+    @Test func drumsAndClickNeverSayTheTuningOffset() {
+        #expect(Self.name(.drums, "batteria.wav", offset: 318) == "batteria.wav")
+        #expect(Self.name(.click, "click.wav", offset: 318) == "click.wav")
     }
 
     @Test func nothingChangedKeepsTheName() {

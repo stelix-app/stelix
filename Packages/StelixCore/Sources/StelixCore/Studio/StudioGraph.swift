@@ -8,7 +8,7 @@ import AVFoundation
 /// in the engine), so they can be rendered offline in the tests.
 ///
 /// Three shapes (`Shape`):
-/// - off, 0 semitones at 100%: every stem goes to the main mixer, as in 1.0.0;
+/// - off, pitch 0 at 100%: every stem goes to the main mixer, as in 1.0.0;
 /// - transposed at 100%: every stem but the drums → `restMixer` → `AVAudioUnitTimePitch` (AUNewTimePitch,
 ///   the Live's algorithm) → `sumMixer`; the drums → `sumMixer` directly, never transposed; then Apple's
 ///   peak limiter, since the transposed sum can peak above the original, and the main mixer. Playing in
@@ -40,8 +40,8 @@ public final class StudioGraph {
     public enum Shape: Sendable, Equatable {
         case off, transposed, stretched
 
-        public init(transpose: Transpose, speed: Speed) {
-            self = !speed.isNormal ? .stretched : transpose.isOff ? .off : .transposed
+        public init(pitch: PitchShift, speed: Speed) {
+            self = !speed.isNormal ? .stretched : pitch.isOff ? .off : .transposed
         }
     }
 
@@ -49,9 +49,10 @@ public final class StudioGraph {
     public let nodes: [Stem: AVAudioPlayerNode]
     public let lengthFrames: AVAudioFramePosition
     public let sampleRate: Double
-    public private(set) var transpose: Transpose = .off
+    /// Transpose and tuning together.
+    public private(set) var pitch: PitchShift = .off
     public private(set) var speed: Speed = .normal
-    public var shape: Shape { Shape(transpose: transpose, speed: speed) }
+    public var shape: Shape { Shape(pitch: pitch, speed: speed) }
 
     private let files: [Stem: AVAudioFile]
     private let restMixer = AVAudioMixerNode()
@@ -87,7 +88,7 @@ public final class StudioGraph {
         componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter,
         componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
 
-    /// Attaches a player node per stem file (the click's too) and connects them for 0 semitones. `clicks`: the
+    /// Attaches a player node per stem file (the click's too) and connects them for pitch 0. `clicks`: the
     /// clicks of the click file (`ClickTrack.hits`), played one by one at another speed.
     public init(engine: AVAudioEngine, files: [Stem: AVAudioFile], clicks: [ClickTrack.Hit] = [],
                 clickSound: ClickSound = .standard) throws(EngineFailure) {
@@ -115,24 +116,24 @@ public final class StudioGraph {
     }
 
     /// The new values change the shape of the graph (`Shape`): then it must be rewired, with the engine stopped.
-    public func needsRewire(transpose: Transpose, speed: Speed) -> Bool {
-        Shape(transpose: transpose, speed: speed) != shape
+    public func needsRewire(pitch: PitchShift, speed: Speed) -> Bool {
+        Shape(pitch: pitch, speed: speed) != shape
     }
 
     /// Only when the shape changes the graph is rewired, and then the engine must be stopped; otherwise only
     /// the pitch changes, playing.
-    public func setTranspose(_ value: Transpose) {
-        let rewire = needsRewire(transpose: value, speed: speed)
-        transpose = value
-        timePitch.pitch = Float(value.semitones * 100)
+    public func setPitch(_ value: PitchShift) {
+        let rewire = needsRewire(pitch: value, speed: speed)
+        pitch = value
+        timePitch.pitch = Float(value.cents)
         if rewire { connect() }
     }
 
-    /// Like `setTranspose`. Between two speeds the rate changes, but the two time pitches would take it at
+    /// Like `setPitch`. Between two speeds the rate changes, but the two time pitches would take it at
     /// different render cycles, and the drums would drift from the rest: the player reschedules
     /// (`schedule(from:)`) after setting it while playing.
     public func setSpeed(_ value: Speed) {
-        let rewire = needsRewire(transpose: transpose, speed: value)
+        let rewire = needsRewire(pitch: pitch, speed: value)
         speed = value
         timePitch.rate = Float(value.factor)
         drumsPitch.rate = Float(value.factor)
@@ -140,13 +141,13 @@ public final class StudioGraph {
     }
 
     /// From a sound in the stems to it in the output, past the clock node: the limiter's lookahead, after
-    /// the sum; 0 at 0 semitones and 100%.
+    /// the sum; 0 at pitch 0 and 100%.
     public var latencyFrames: Int {
         shape == .off ? 0 : Self.latencyFrames(of: limiter.audioUnit, rate: sampleRate)
     }
 
     /// How much later than the others the drums start: the time pitch's latency, so they reach the sum
-    /// with the transposed stems; 0 at 0 semitones, and at another speed, where the drums have a time
+    /// with the transposed stems; 0 at pitch 0, and at another speed, where the drums have a time
     /// pitch of their own.
     public var drumsDelayFrames: Int {
         shape == .transposed ? Self.latencyFrames(of: timePitch.audioUnit, rate: sampleRate) : 0
@@ -307,7 +308,7 @@ public final class StudioGraph {
     }
 
     /// The node whose time gives the position: the drums, which never go through the transposing time pitch
-    /// and start as late as it delays the rest; any node at 0 semitones and 100%.
+    /// and start as late as it delays the rest; any node at pitch 0 and 100%.
     public var clockNode: AVAudioPlayerNode {
         nodes[.drums] ?? nodes.values.first!
     }

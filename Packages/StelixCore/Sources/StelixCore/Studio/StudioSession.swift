@@ -62,7 +62,9 @@ public struct StudioSession: Sendable, Equatable {
     public private(set) var stemsLevel: StudioLevel?
     /// The folder in `~/Music/Stelix` where these stems were saved, if they were saved at the current transpose, speed
     /// and click; `nil` until then. Other values are another save, in the same folder (`stemsFolder`).
-    public var savedFolder: String? { savedKeys.contains(SaveKey(transpose, speed, clickMeter, clickSound)) ? stemsFolder : nil }
+    public var savedFolder: String? {
+        savedKeys.contains(SaveKey(transpose, pitchOffset, speed, clickMeter, clickSound)) ? stemsFolder : nil
+    }
     /// The one folder of these stems: every save of them goes there; `nil` until the first. Other
     /// stems, even of the same clip with another model, get another folder.
     public private(set) var stemsFolder: String?
@@ -70,12 +72,15 @@ public struct StudioSession: Sendable, Equatable {
     private var savedKeys: Set<SaveKey> = []
     private struct SaveKey: Hashable, Sendable {
         let semitones: Int
+        let pitchTenths: Int
         let percent: Int
         /// The saved click follows it.
         let clickMeter: ClickMeter
         let clickSound: ClickSoundSettings
-        init(_ transpose: Transpose, _ speed: Speed, _ clickMeter: ClickMeter, _ clickSound: ClickSoundSettings) {
+        init(_ transpose: Transpose, _ pitchOffset: PitchOffset, _ speed: Speed, _ clickMeter: ClickMeter,
+             _ clickSound: ClickSoundSettings) {
             semitones = transpose.semitones
+            pitchTenths = pitchOffset.tenths
             percent = speed.percent
             self.clickMeter = clickMeter
             self.clickSound = clickSound
@@ -86,6 +91,8 @@ public struct StudioSession: Sendable, Equatable {
     /// The transpose of the open clip. It stays while the clip is open (also across Change model and
     /// leaving the Studio) and goes back to 0 with the stems of a new clip, or when the stems are lost.
     public private(set) var transpose: Transpose = .off
+    /// The tuning offset of the open clip: the same life as `transpose`.
+    public private(set) var pitchOffset: PitchOffset = .zero
     /// The speed of the open clip: the same life as `transpose`.
     public private(set) var speed: Speed = .normal
     /// How the click of the open clip counts: the same life as `transpose`.
@@ -217,6 +224,14 @@ public struct StudioSession: Sendable, Equatable {
 
     /// Like `setTranspose`.
     @discardableResult
+    public mutating func setPitchOffset(_ value: PitchOffset) -> [Command] {
+        guard result != nil, value != pitchOffset else { return [] }
+        pitchOffset = value
+        return awaitingEngine ? [] : [.setPitchOffset(tenths: value.tenths)]
+    }
+
+    /// Like `setTranspose`.
+    @discardableResult
     public mutating func setSpeed(_ value: Speed) -> [Command] {
         guard result != nil, value != speed else { return [] }
         speed = value
@@ -267,14 +282,15 @@ public struct StudioSession: Sendable, Equatable {
         return [.setClickSound(clickSound)]
     }
 
-    /// `transpose`, `speed`, `clickMeter` and `clickSound`: the values the save started with, which the user may have changed
-    /// meanwhile.
-    public mutating func markSaved(_ folder: String, transpose: Transpose? = nil, speed: Speed? = nil,
-                                   clickMeter: ClickMeter? = nil, clickSound: ClickSoundSettings? = nil) {
+    /// `transpose`, `pitchOffset`, `speed`, `clickMeter` and `clickSound`: the values the save started with, which the
+    /// user may have changed meanwhile.
+    public mutating func markSaved(_ folder: String, transpose: Transpose? = nil, pitchOffset: PitchOffset? = nil,
+                                   speed: Speed? = nil, clickMeter: ClickMeter? = nil,
+                                   clickSound: ClickSoundSettings? = nil) {
         guard result != nil else { return }
         stemsFolder = folder
-        savedKeys.insert(SaveKey(transpose ?? self.transpose, speed ?? self.speed, clickMeter ?? self.clickMeter,
-                                 clickSound ?? self.clickSound))
+        savedKeys.insert(SaveKey(transpose ?? self.transpose, pitchOffset ?? self.pitchOffset, speed ?? self.speed,
+                                 clickMeter ?? self.clickMeter, clickSound ?? self.clickSound))
     }
 
     /// The space bar: only where the play button is, with the stems ready.
@@ -337,7 +353,7 @@ public struct StudioSession: Sendable, Equatable {
         defer { playOnStart = false }
         guard let result else { return sound }
         startingPlay = playOnStart ? 0 : nil
-        // Every load starts the player at 0 semitones and 100%: the transpose and the speed follow the stems.
+        // Every load starts the player at pitch 0 and 100%: the transpose, the offset and the speed follow the stems.
         return sound + [.setMix(mix), .loadStems(result, position: position)]
             + soundCommands
             + (playOnStart ? [.player(.play)] : [])
@@ -418,6 +434,7 @@ public struct StudioSession: Sendable, Equatable {
             stemsFolder = nil
             if jobIsNewClip {
                 transpose = .off
+                pitchOffset = .zero
                 speed = .normal
                 clickMeter = .auto
                 clickSound.notes = ClickNotes()
@@ -426,7 +443,7 @@ public struct StudioSession: Sendable, Equatable {
             pendingSeek = nil
             playing = false
             stage = .ready(newResult)
-            // The player loaded them at 0 and 100%: a transpose and a speed kept across Change Model go to it again.
+            // The player loaded them at pitch 0 and 100%: the values kept across Change Model go to it again.
             return clickSoundCommands() + soundCommands
         case .player(let newPosition, _, let isPlaying):
             if let stale = startingPlay, !isPlaying, stale < Self.maxStaleTicks {
@@ -453,7 +470,7 @@ public struct StudioSession: Sendable, Equatable {
             if case .recording = stage { permissionSuspected = true }
         case .failure(let failure):
             handle(failure)
-        case .ready, .live, .liveStats, .levels, .measuredDelay, .tempo, .clickTempo, .clickSyncing, .key:
+        case .ready, .live, .liveStats, .levels, .measuredDelay, .tempo, .clickTempo, .clickSyncing, .key, .tuning:
             break
         }
         return []
@@ -492,6 +509,7 @@ public struct StudioSession: Sendable, Equatable {
             savedKeys = []
             stemsFolder = nil
             transpose = .off
+            pitchOffset = .zero
             speed = .normal
             clickMeter = .auto
             clickSound.notes = ClickNotes()
@@ -502,10 +520,11 @@ public struct StudioSession: Sendable, Equatable {
 
     // MARK: - Supporto
 
-    /// The transpose, the speed and the click's meter for a player that has just loaded the stems (at 0
-    /// semitones, 100% and Auto).
+    /// The transpose, the tuning offset, the speed and the click's meter for a player that has just loaded the stems
+    /// (at pitch 0, 100% and Auto).
     private var soundCommands: [Command] {
         (transpose.isOff ? [] : [.setTranspose(semitones: transpose.semitones)])
+            + (pitchOffset.isZero ? [] : [.setPitchOffset(tenths: pitchOffset.tenths)])
             + (speed.isNormal ? [] : [.setSpeed(percent: speed.percent)])
             + (clickMeter.isAuto ? [] : [.setClickMeter(clickMeter)])
     }

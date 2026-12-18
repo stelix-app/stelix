@@ -7,12 +7,12 @@ import Foundation
 import StelixCore
 import Synchronization
 
-/// The Studio player: one `AVAudioPlayerNode` per stem, connected by `StudioGraph` (all on the main mixer at 0
-/// semitones and 100%; the stems but the drums through the time pitch when transposed; at another speed the drums
+/// The Studio player: one `AVAudioPlayerNode` per stem, connected by `StudioGraph` (all on the main mixer at pitch
+/// 0 and 100%; the stems but the drums through the time pitch when transposed; at another speed the drums
 /// through one of their own too), rendered by `StudioRenderer` inside the `AVAudioEngine` of the output. Pause, seek
 /// and a new speed stop all the nodes; they are started together again from the right frame, so they stay in
 /// sync. Positions are frames of the files: the track's time, whatever the speed.
-/// Every load starts at 0 semitones and 100%: the app sends the transpose and the speed after the stems
+/// Every load starts at pitch 0 and 100%: the app sends the transpose, the tuning offset and the speed after the stems
 /// (`StudioSession`).
 ///
 /// - `.setMix` → `node.volume = effectiveGain`;
@@ -46,6 +46,10 @@ final class StudioPlayer: @unchecked Sendable {
     private var bars: [Double]?
     /// Kept for the stems still to come.
     private var clickSound = ClickSound.standard
+    /// The transpose and the tuning offset the app sent for the loaded stems: the graph plays their sum. Back to 0 with
+    /// every load, like the graph; the app sends them again after the stems.
+    private var transpose = Transpose.off
+    private var pitchOffset = PitchOffset.zero
     private var telemetry = false
     private var timer: DispatchSourceTimer?
     private var ticks = 0
@@ -110,18 +114,31 @@ final class StudioPlayer: @unchecked Sendable {
         queue.async { [self] in telemetry = on }
     }
 
-    /// Between two values only the pitch changes, playing. A change of the graph's shape (crossing 0 at
-    /// 100%) rewires it: a pause with its fade, then on from the same point if it was playing. Without
-    /// stems: nothing.
     func setTranspose(_ value: Transpose) {
         queue.async { [self] in
-            guard let graph else { return }
-            guard graph.needsRewire(transpose: value, speed: graph.speed) else {
-                graph.setTranspose(value)
-                return
-            }
-            rewire { $0.setTranspose(value) }
+            transpose = value
+            applyPitch()
         }
+    }
+
+    func setPitchOffset(_ value: PitchOffset) {
+        queue.async { [self] in
+            pitchOffset = value
+            applyPitch()
+        }
+    }
+
+    /// The transpose and the offset together. Between two values only the pitch changes, playing. A change of the
+    /// graph's shape (crossing 0 at 100%) rewires it: a pause with its fade, then on from the same point if it was
+    /// playing. Without stems: nothing.
+    private func applyPitch() {
+        guard let graph else { return }
+        let pitch = PitchShift(transpose: transpose, offset: pitchOffset)
+        guard graph.needsRewire(pitch: pitch, speed: graph.speed) else {
+            graph.setPitch(pitch)
+            return
+        }
+        rewire { $0.setPitch(pitch) }
     }
 
     /// Crossing 100% rewires the graph, like the transpose crossing 0. Between two other speeds, playing,
@@ -131,7 +148,7 @@ final class StudioPlayer: @unchecked Sendable {
         queue.async { [self] in
             guard let graph else { return }
             graph.prepare(speed: value)
-            guard !graph.needsRewire(transpose: graph.transpose, speed: value) else {
+            guard !graph.needsRewire(pitch: graph.pitch, speed: value) else {
                 rewire { $0.setSpeed(value) }
                 return
             }
@@ -218,6 +235,9 @@ final class StudioPlayer: @unchecked Sendable {
             }
             files[stem] = file
         }
+        // A new graph plays at pitch 0: so do the values, until the app sends them.
+        transpose = .off
+        pitchOffset = .zero
         // The click plays these one by one, made for the speed (`StudioGraph`); Auto until the app sends a meter.
         beats = result.beats ?? []
         bars = result.bars

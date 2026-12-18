@@ -53,6 +53,21 @@ enum AudioTestSignals {
     }
 
     /// First frame where the 1 ms moving average of |left| reaches half of its maximum.
+    /// Hz of a steady tone in the left channel from `from` on: upward zero crossings placed between samples, so
+    /// a second gives a fraction of a hertz.
+    static func frequency(_ interleaved: [Float], rate: Double, from: Int) -> Double {
+        var first: Double?, last = 0.0, count = 0
+        for f in (from + 1)..<(interleaved.count / 2) {
+            let a = Double(interleaved[(f - 1) * 2]), b = Double(interleaved[f * 2])
+            guard a < 0, b >= 0 else { continue }
+            let t = Double(f - 1) + a / (a - b)
+            if first == nil { first = t } else { count += 1 }
+            last = t
+        }
+        guard let first, count > 0 else { return 0 }
+        return Double(count) / ((last - first) / rate)
+    }
+
     static func onset(_ interleaved: [Float], rate: Double) -> Int? {
         let frames = interleaved.count / 2
         let width = max(1, Int(rate * 0.001))
@@ -89,7 +104,7 @@ enum AudioTestSignals {
 /// A shifter that only delays: latency without any pitch change, to test the chain around it.
 final class FakeShifter: PitchShifter, @unchecked Sendable {
     let latencyFrames: Int
-    private(set) var calls: [Int] = []
+    private(set) var calls: [Double] = []
     private var line: [Float]
     private var position = 0
 
@@ -98,7 +113,7 @@ final class FakeShifter: PitchShifter, @unchecked Sendable {
         line = [Float](repeating: 0, count: max(1, latency) * 2)
     }
 
-    func setSemitones(_ semitones: Int) { calls.append(semitones) }
+    func setCents(_ cents: Double) { calls.append(cents) }
 
     func process(_ input: UnsafePointer<Float>, _ output: UnsafeMutablePointer<Float>, frames: Int) {
         guard latencyFrames > 0 else {

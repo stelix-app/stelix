@@ -42,9 +42,14 @@ public struct StemsResult: Codable, Sendable, Equatable {
     /// How many eighths a beat is in 9/8 (`BeatSubdivision`); `nil` where the audio does not say, without beats, or
     /// from an engine without it.
     public var eighths: Int?
+    /// The clip's tuning (`TuningScanner`); `nil` when the reading is unsure, or from an engine without it.
+    public var tuning: Tuning?
+    /// The pitch classes behind `tuning`, for `KeyCheck`; `nil` from an engine without them.
+    public var tuningNotes: PitchClassProfile?
 
     public init(folder: String, files: [Stem: String], duration: Double, waveforms: [Stem: [Float]],
-                beats: [Double]? = nil, bars: [Double]? = nil, keyScan: KeyScan? = nil, eighths: Int? = nil) {
+                beats: [Double]? = nil, bars: [Double]? = nil, keyScan: KeyScan? = nil, eighths: Int? = nil,
+                tuning: Tuning? = nil, tuningNotes: PitchClassProfile? = nil) {
         self.folder = folder
         self.files = files
         self.duration = duration
@@ -53,6 +58,8 @@ public struct StemsResult: Codable, Sendable, Equatable {
         self.bars = bars
         self.keyScan = keyScan
         self.eighths = eighths
+        self.tuning = tuning
+        self.tuningNotes = tuningNotes
     }
 
     /// The tracks of these stems in UI order: the 6, then the click if the engine wrote one (macOS 27, beats).
@@ -69,11 +76,14 @@ public struct StemsResult: Codable, Sendable, Equatable {
         return TempoMap(beats: beats).bpm(at: time)
     }
 
-    /// The sure key at `time`, or `nil`: not analyzed there yet, unsure, or the stems are silent there.
+    /// The sure key at `time`, or `nil`: not analyzed there yet, unsure, or the stems are silent there. Near the edge
+    /// of a semitone it is put on the tuning's grid (`KeyCheck`).
     public func key(at time: Double) -> MusicalKey? {
         guard let keyScan else { return nil }
         if isSilent(around: time) { return nil }
-        return keyScan.key(at: time)
+        guard let key = keyScan.key(at: time) else { return nil }
+        guard let tuning, let tuningNotes else { return key }
+        return KeyCheck.key(key, tuning: tuning, notes: tuningNotes)
     }
 
     private func isSilent(around time: Double) -> Bool {
@@ -199,6 +209,8 @@ public enum Event: Codable, Sendable, Equatable {
     case clickSyncing(Bool)
     /// Live key, only when it changes; `nil` on silence.
     case key(MusicalKey?)
+    /// The Live's tuning (`TuningFollower`), with the panel open, only when it changes; `nil` when there is none.
+    case tuning(Tuning?)
     /// The Studio key so far, for the stems in `folder`: after `.stemsReady`, then as the windows arrive.
     case keyScan(folder: String, KeyScan)
     case failure(EngineFailure)

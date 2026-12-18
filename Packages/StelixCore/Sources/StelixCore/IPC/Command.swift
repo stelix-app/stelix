@@ -29,6 +29,12 @@ public enum Command: Codable, Sendable, Equatable {
     /// The transpose, from -12 to +12 (`Transpose.range`); 0 is off. Live and Studio never live in the same
     /// engine: like `setMix`, the one that is active takes it.
     case setTranspose(semitones: Int)
+    /// The tuning offset, in tenths of a cent from -1000 to +1000 (`PitchOffset.range`), added to the transpose; 0 is the
+    /// song's own tuning. Like `setTranspose`: the active one takes it, the other keeps the value.
+    case setPitchOffset(tenths: Int)
+    /// The user chose a tuning: the Live keeps reading the tuning with the panel closed too, so that each new song
+    /// gets its offset. Off, it reads only for the panel.
+    case holdTuning(Bool)
     /// The Studio's speed, from 50 to 150 percent (`Speed.range`); 100 is the track as it is. Only the
     /// Studio player takes it.
     case setSpeed(percent: Int)

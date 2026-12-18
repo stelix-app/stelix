@@ -27,12 +27,13 @@ public enum SavedFileName {
 
     private static let soundLength = 40
 
-    /// `base` is the app's name in its language ("voce.wav"). A stem says the semitones, if it is transposed (not the
-    /// drums), and the speed. The click says the meter if chosen ("6-8": "/" cannot be in a file name), then the typed
+    /// `base` is the app's name in its language ("voce.wav"). A stem says the semitones and the tuning offset, if it is
+    /// moved (not the drums), and the speed. The click says the meter if chosen ("6-8": "/" cannot be in a file name), then the typed
     /// tempo as heard (`heardBPM`, "78bpm", the speed already in it) or else the speed, then `noAccent` if the accent
     /// is off (the app's word, in its language: "noaccent", "senzaaccento"), then `clickSound` (`sound(_:notes:accent:)`).
-    public static func name(_ base: String, stem: Stem, transpose: Transpose, speed: Speed, clickMeter: ClickMeter,
-                            heardBPM: String?, noAccent: String, clickSound: String? = nil) -> String {
+    public static func name(_ base: String, stem: Stem, transpose: Transpose, pitchOffset: PitchOffset = .zero,
+                            speed: Speed, clickMeter: ClickMeter, heardBPM: String?, noAccent: String,
+                            clickSound: String? = nil) -> String {
         var tags: [String?] = []
         if stem == .click {
             tags.append(clickMeter.meter.map { "\($0.beats)-\($0.unit)" })
@@ -41,6 +42,7 @@ public enum SavedFileName {
             tags.append(clickSound)
         } else {
             tags.append(stem.followsDrums ? nil : transpose.fileTag)
+            tags.append(stem.followsDrums ? nil : pitchOffset.fileTag)
             tags.append(speed.fileTag)
         }
         let tag = tags.compactMap { $0 }.joined(separator: "_")

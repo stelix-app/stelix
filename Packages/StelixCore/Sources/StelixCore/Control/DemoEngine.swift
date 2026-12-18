@@ -92,7 +92,8 @@ public final class DemoEngine: EngineConnection {
             emitPlayer(playing: false)
         case .setTelemetry(let on):
             playback.withLock { $0.telemetry = on }
-        case .setLiveLevel, .setMix, .clearStudio, .setTranspose, .setSpeed, .setClickMeter, .setClickSound, .scanKeys:
+        case .setLiveLevel, .setMix, .clearStudio, .setTranspose, .setPitchOffset, .holdTuning, .setSpeed, .setClickMeter,
+             .setClickSound, .scanKeys:
             break
         }
     }

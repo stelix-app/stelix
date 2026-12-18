@@ -43,9 +43,21 @@ struct StemTransposerTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let source = folder.appending(path: "in.wav"), destination = folder.appending(path: "out.wav")
         try TestWAV.write(input, to: source)
-        try StemTransposer.transpose(source, to: destination, semitones: semitones, speed: speed, cancel: cancel,
+        try StemTransposer.transpose(source, to: destination, cents: Double(semitones * 100), speed: speed, cancel: cancel,
                                      progress: progress)
         return try TestWAV.read(destination)
+    }
+
+    @Test func centsMoveAFile() throws {
+        let folder = try TestWAV.folder("StemTransposerTests")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appending(path: "in.wav"), destination = folder.appending(path: "out.wav")
+        let frames = Int(TestWAV.rate * 2)
+        let input = (0..<frames * 2).map { Float(0.5 * sin(2 * Double.pi * 432 * Double($0 / 2) / TestWAV.rate)) }
+        try TestWAV.write(input, to: source)
+        try StemTransposer.transpose(source, to: destination, cents: 31.8, cancel: nil) { _ in }
+        let hz = AudioTestSignals.frequency(try TestWAV.read(destination), rate: TestWAV.rate, from: frames / 2)
+        #expect(abs(hz - 440) <= 0.5, "\(hz) Hz")
     }
 
     @Test func keepsTheLength() throws {
@@ -212,6 +224,22 @@ struct StemSaverTransposeTests {
             let saved = try TestWAV.read(folder.appending(path: "\(stem.rawValue).wav"))
             #expect(saved.count == source.count)
             #expect(saved != source)
+        }
+    }
+
+    @Test func offsetAloneShiftsTheFiveStems() throws {
+        let f = try Self.fixture()
+        defer { try? FileManager.default.removeItem(at: f.base) }
+        let folder = try StemSaver.save(f.result, recording: f.recording, sourceName: "a.mp3", root: f.root, date: Self.date(),
+                                        names: Self.english, recordingName: "recording.wav", transpose: .off,
+                                        pitchOffset: PitchOffset(tenths: 320))
+        #expect(try Data(contentsOf: folder.appending(path: "drums.wav")) == Data(contentsOf: URL(fileURLWithPath: f.result.files[.drums]!)))
+        #expect(try Data(contentsOf: folder.appending(path: "recording.wav")) == Data(contentsOf: f.recording))
+        for stem in Stem.studio where stem != .drums {
+            let source = try TestWAV.read(URL(fileURLWithPath: f.result.files[stem]!))
+            let saved = try TestWAV.read(folder.appending(path: "\(stem.rawValue).wav"))
+            #expect(saved.count == source.count)
+            #expect(saved != source, "\(stem.rawValue)")
         }
     }
 

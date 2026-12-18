@@ -13,8 +13,15 @@ import StelixCore
 /// passes through `KeyFollower` and leaves as `.key`; both only when they change. Both are read around
 /// what the user hears (the newest input minus the Live delay), not at the newest input. On silence
 /// there is no analysis and tempo and key are `nil`. Half a second of silence (`LivePauseWatch`, the gap
-/// between two songs) restarts the key, and its window starts after it. With the panel closed and the click silent
-/// nothing is analyzed; if the music did not pause meanwhile, the key comes back at once on reopening.
+/// between two songs) restarts the key, and its window starts after it. The tuning, with the panel open, every
+/// `LiveTuningWindow.hop` s on the last `LiveTuningWindow.music(available:sincePause:delay:)` seconds, passes through
+/// `TuningFollower` and leaves as `.tuning`, only when it changes; a pause restarts it like the key, and another song
+/// without a pause hides it as it hides the key (`TuningFollower.away`). The input is the
+/// tap's, before the model and the transpose: the tuning read is the song's, never the offset the user put on it.
+/// With the panel closed and the click silent nothing is analyzed, unless the user chose a tuning (`tuningHeld`): then
+/// the tuning goes on being read and sent, so that each new song gets its offset. If the music did not pause meanwhile,
+/// the key and the tuning come back at once on reopening; another song begun meanwhile without a pause hides them as
+/// the readings that follow disagree.
 ///
 /// While the click plays (`clickOn`), panel open or closed, the tempo window is analyzed every
 /// `LiveClickPlanner.hop` s (`searchHop` while it looks for the accent on little music) from
@@ -59,15 +66,24 @@ final class LiveTempo: @unchecked Sendable {
     private var analysis: Task<Void, Never>?
     /// Discards an analysis that finishes after a stop or a new pipeline.
     private var generation = 0
-    /// Discards a key analysis that finishes after a pause restarted the key.
+    /// Discards a key or tuning analysis that finishes after a pause restarted them.
     private var keyGeneration = 0
     /// Discards a click analysis that finishes after a pause restarted the count.
     private var clickGeneration = 0
     private var follower = TempoFollower()
     private var keyFollower = KeyFollower()
+    private var tuningFollower = TuningFollower()
+    /// When the tuning was last read: every `LiveTuningWindow.hop` with the panel open or the tuning held.
+    private var lastTuning = -Double.infinity
     /// What the app was told last; `.none` before anything was said.
     private var sent: Double??
     private var sentKey: MusicalKey??
+    private var sentTuning: Tuning??
+    /// The pitch classes of the last sure tuning reading: near the edge of a semitone they put the key on the
+    /// tuning's grid (`KeyCheck`).
+    private var tuningNotes = PitchClassProfile.empty
+    /// The user chose a tuning: it is read with the panel closed too, and sent.
+    private var tuningHeld = false
     private var sentClickTempo: Double??
     private var sentClickSyncing: Bool?
     private var clickSync = LiveClickSync()
@@ -83,7 +99,9 @@ final class LiveTempo: @unchecked Sendable {
 
     /// From the Live tick (20 Hz). `peak`: of the input since the last tick (0 if the output is not running).
     /// `clickOn`: the click plays (its gain in the mix is above 0).
-    func tick(pipeline: LivePipeline?, playing: Bool, panelOpen: Bool, clickOn: Bool, peak: Float, now: Double) {
+    func tick(pipeline: LivePipeline?, playing: Bool, panelOpen: Bool, tuningHeld: Bool = false, clickOn: Bool, peak: Float,
+              now: Double) {
+        self.tuningHeld = tuningHeld
         guard let pipeline, playing else {
             if running || suspended { stop(tellApp: true) }
             return
@@ -91,15 +109,23 @@ final class LiveTempo: @unchecked Sendable {
         let id = ObjectIdentifier(pipeline)
         if (running || suspended) && id != pipelineID { stop(tellApp: false) }
         let pauseBegan = pauseWatch.observe(peak: peak, seconds: Self.tickSeconds)
-        guard panelOpen || clickOn else {
+        guard panelOpen || clickOn || tuningHeld else {
             if running { suspend() }
             return
         }
         if !running || id != pipelineID {
-            let resumed = suspended && id == pipelineID && pauseWatch.pauses == pausesAtSuspend ? keyFollower : nil
+            let resuming = suspended && id == pipelineID && pauseWatch.pauses == pausesAtSuspend
+            let resumed = resuming ? keyFollower : nil
+            let resumedTuning = resuming ? tuningFollower : nil
+            let resumedNotes = tuningNotes
             let watch = pauseWatch
             stop(tellApp: false)
             pauseWatch = watch
+            if var resumedTuning {
+                resumedTuning.resume()
+                tuningFollower = resumedTuning
+                tuningNotes = resumedNotes
+            }
             running = true
             pipelineID = id
             self.pipeline = pipeline
@@ -117,16 +143,20 @@ final class LiveTempo: @unchecked Sendable {
             panelShown = panelOpen
             sent = .none
             sentKey = .none
+            sentTuning = .none
             sentClickTempo = .none
             sentClickSyncing = nil
             follower.reset()
             if panelOpen, let key = keyFollower.key { sendKey(key) }
+            if panelOpen, let tuning = tuningFollower.shown { sendTuning(tuning) }
         }
         if pauseBegan {
             // Another song, most likely: the key and the click start over (an analysis under way is still on the
             // old one). The pause began half a second of input ago.
             keyFollower.reset()
             sendKey(nil)
+            resetTuning()
+            sendTuning(nil)
             keyGeneration += 1
             clickGeneration += 1
             let pauseStart = pipeline.ring.writtenFrames - Int64((LivePauseWatch.seconds * rate).rounded())
@@ -150,15 +180,19 @@ final class LiveTempo: @unchecked Sendable {
         let due = clock.due(at: now, keyShown: keyFollower.key != nil, clickOn: clickOn, panelOpen: panelOpen,
                             searching: planner?.isSearching(music: min(Double(history.count) / rate,
                                                                        pauseWatch.musicSincePause ?? .infinity)) ?? false)
-        guard due.tempo || due.key else { return }
+        let tuningTime = (panelOpen || tuningHeld) && now - lastTuning >= LiveTuningWindow.hop - 0.01
+        guard due.tempo || due.key || tuningTime else { return }
         guard copyNewInput(from: pipeline.ring) else { return }
+        if tuningTime { lastTuning = now }
 
         let minimum = clickOn ? LiveClickPlanner.minimumMusicSeconds : LiveTempoWindow.minimumMusic
         guard let music = LiveTempoWindow.musicSeconds(peaks: blockPeaks(), minimum: minimum) else {
             follower.reset()
             keyFollower.reset()
+            resetTuning()
             send(nil)
             sendKey(nil)
+            sendTuning(nil)
             if due.tempo, clickOn { plan(nil) }
             return
         }
@@ -174,7 +208,9 @@ final class LiveTempo: @unchecked Sendable {
         }
         if due.tempo, clickOn, !clickDue { plan(nil) }
         let keyMusic = due.key ? LiveKeyWindow.music(available: music, sincePause: pauseWatch.musicSincePause) : nil
-        guard clickDue || numberDue || keyMusic != nil else { return }
+        let tuningMusic = tuningTime ? LiveTuningWindow.music(available: music, sincePause: pauseWatch.musicSincePause,
+                                                              delay: pipeline.timing.delaySeconds) : nil
+        guard clickDue || numberDue || keyMusic != nil || tuningMusic != nil else { return }
 
         analyzing = true
         let delay = pipeline.timing.delaySeconds
@@ -184,6 +220,12 @@ final class LiveTempo: @unchecked Sendable {
         let listening = LiveTempoWindow.listeningTime(musicSeconds: tempoMusic, delaySeconds: delay)
         let keySamples = keyMusic.map { Array(history.suffix(Int($0 * rate))) } ?? []
         let keyListening = LiveTempoWindow.listeningTime(musicSeconds: keyMusic ?? 0, delaySeconds: delay)
+        // The tuning of the music in the window up to what is heard: the newest `delay` is not out yet, and before
+        // the music there is the pause, or the song before it (`tuningMusic` already leaves both out).
+        let heardEnd = max(0, history.count - Int(delay * rate))
+        let tuningSamples = tuningMusic.map { music in
+            Array(history[max(0, heardEnd - Int(music * rate))..<heardEnd])
+        } ?? []
         let rate = rate
         let generation = generation
         let keyGeneration = keyGeneration
@@ -191,6 +233,9 @@ final class LiveTempo: @unchecked Sendable {
         // Muted, the window read for the number is kept for the unmute, if it does not reach back across a pause.
         let hearMuted = numberDue && !clickOn && tempoMusic <= pauseWatch.musicSincePause ?? .infinity
         analysis = Task.detached(priority: .utility) { [self] in
+            // Alongside the beats, not before them: the clicks are planned as soon as the beats are there.
+            async let reading: TuningReading? = tuningSamples.isEmpty ? nil
+                : TuningScanner.reading(mono: tuningSamples, rate: rate)
             let found = tempoSamples.isEmpty ? nil : await TempoAnalysis.analyze(mono: tempoSamples, rate: rate, key: false)
             // Read whatever the meter: 9/8 may be set between two analyses, and it takes a few milliseconds.
             let clickWindow = !clickDue && !hearMuted ? nil : LiveClickPlanner.Analysis(apple: found?.beats, bars: found?.bars,
@@ -198,13 +243,24 @@ final class LiveTempo: @unchecked Sendable {
             // The clicks as soon as the beats are there, not after the key: every moment is planned from further back.
             control.async { [self] in
                 guard generation == self.generation else { return }
-                if keyMusic == nil { analyzing = false }
                 if clickGeneration == self.clickGeneration {
                     if clickDue { plan(clickWindow) }
                     if hearMuted, let clickWindow { planner?.hear(clickWindow) }
                 }
                 if numberDue, panelShown {
                     send(follower.observe(found?.beats.flatMap { TempoMap(beats: $0).bpm(at: listening) }))
+                }
+            }
+            let read = await reading
+            control.async { [self] in
+                guard generation == self.generation else { return }
+                if keyMusic == nil { analyzing = false }
+                if let read, keyGeneration == self.keyGeneration, panelShown || self.tuningHeld {
+                    let tuning = read.tuning
+                    if tuning != nil { tuningNotes = read.notes }
+                    sendTuning(tuningFollower.observe(tuning))
+                    // The tuning can put the key shown on another grid.
+                    if let key = keyFollower.key { sendKey(key) }
                 }
             }
             guard keyMusic != nil else { return }
@@ -233,6 +289,7 @@ final class LiveTempo: @unchecked Sendable {
     func stop(tellApp: Bool) {
         if tellApp, case .some(.some) = sent { emit(.tempo(bpm: nil)) }
         if tellApp, case .some(.some) = sentKey { emit(.key(nil)) }
+        if tellApp, case .some(.some) = sentTuning { emit(.tuning(nil)) }
         if tellApp, case .some(.some) = sentClickTempo { emit(.clickTempo(bpm: nil)) }
         if tellApp, sentClickSyncing == true { emit(.clickSyncing(false)) }
         halt()
@@ -241,10 +298,12 @@ final class LiveTempo: @unchecked Sendable {
         pauseWatch = LivePauseWatch()
         follower.reset()
         keyFollower.reset()
+        resetTuning()
     }
 
     /// The panel closed with the Live playing and the click silent: no analysis, the app clears what it showed;
-    /// the key stays in `keyFollower` and the pipeline in `pipelineID`, to come back if the music does not pause.
+    /// the key and the tuning stay in their followers and the pipeline in `pipelineID`, to come back if the music does
+    /// not pause.
     private func suspend() {
         halt()
         suspended = true
@@ -264,8 +323,10 @@ final class LiveTempo: @unchecked Sendable {
         analyzing = false
         clock = LiveAnalysisClock()
         lastNumber = -.infinity
+        lastTuning = -.infinity
         sent = .none
         sentKey = .none
+        sentTuning = .none
         sentClickTempo = .none
         sentClickSyncing = nil
         clickSync = LiveClickSync()
@@ -312,11 +373,26 @@ final class LiveTempo: @unchecked Sendable {
         emit(.tempo(bpm: bpm))
     }
 
-    private func sendKey(_ key: MusicalKey?) {
+    private func resetTuning() {
+        tuningFollower.reset()
+        tuningNotes = .empty
+    }
+
+    /// The key, near the edge of a semitone put on the grid of the tuning shown.
+    private func sendKey(_ found: MusicalKey?) {
         guard panelShown else { return }
+        let key = found.map { key in tuningFollower.shown.map { KeyCheck.key(key, tuning: $0, notes: tuningNotes) } ?? key }
         if case .some(let previous) = sentKey, previous == key { return }
         sentKey = .some(key)
         emit(.key(key))
+    }
+
+    /// To the app with the panel open, and with it closed while a chosen tuning needs the offset of each song.
+    private func sendTuning(_ tuning: Tuning?) {
+        guard panelShown || tuningHeld else { return }
+        if case .some(let previous) = sentTuning, previous == tuning { return }
+        sentTuning = .some(tuning)
+        emit(.tuning(tuning))
     }
 
     /// Appends the frames written since the last copy. `false` if they could not be read (too many,

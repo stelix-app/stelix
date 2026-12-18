@@ -29,6 +29,8 @@ struct LineCodecTests {
         .scanKeys(path: "/m/a.mp3", folder: "/m/a", done: nil),
         .scanKeys(path: "/m/a.mp3", folder: "/m/a", done: KeyScan(duration: 60, windows: [KeyWindow(index: 4, key: nil)])),
         .setTranspose(semitones: -12),
+        .setPitchOffset(tenths: -150),
+        .setPitchOffset(tenths: 500),
         .setSpeed(percent: 75),
         .setSpeed(percent: 150),
         .setClickMeter(.auto),
@@ -64,6 +66,8 @@ struct LineCodecTests {
                                 waveforms: [.vocals: [0, 0.5, 1]],
                                 keyScan: KeyScan(duration: 30, windows: [KeyWindow(index: 0, key: MusicalKey(pitchClass: 9, mode: .minor)),
                                                                          KeyWindow(index: 1, key: nil)]))),
+        .stemsReady(StemsResult(folder: "/f", files: [.vocals: "vocals.wav"], duration: 10,
+                                waveforms: [.vocals: [0, 0.5, 1]], tuning: Tuning(cents: 12.5))),
         .keyScan(folder: "/f", KeyScan(duration: 30, windows: [KeyWindow(index: 2, key: MusicalKey(pitchClass: 0, mode: .major))])),
         .tempo(bpm: 91.5),
         .tempo(bpm: nil),
@@ -73,6 +77,8 @@ struct LineCodecTests {
         .clickSyncing(false),
         .key(MusicalKey(pitchClass: 9, mode: .minor)),
         .key(nil),
+        .tuning(Tuning(cents: -31.8)),
+        .tuning(nil),
         .player(position: 1.5, duration: 10, playing: true),
         .permissionSuspected,
         .measuredDelay(seconds: 1.01),
@@ -234,6 +240,7 @@ struct LineCodecTests {
         let event = try #require(try decoder.feed(Data(line.utf8)).first?.get())
         guard case .stemsReady(let result) = event else { Issue.record("not stemsReady"); return }
         #expect(result.keyScan == nil)
+        #expect(result.tuning == nil)
         #expect(result.beats == [0.5, 1])
     }
 }

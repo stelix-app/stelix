@@ -122,7 +122,7 @@ struct StudioRendererTests {
             fixture.solo(.click)
             try fixture.renderer.change {
                 $0.setSpeed(Speed(percent: percent))
-                $0.setTranspose(Transpose(semitones: semitones))
+                $0.setPitch(PitchShift(transpose: Transpose(semitones: semitones), offset: .zero))
             }
             try fixture.renderer.start(from: 0)
             let out = fixture.render(Int(Self.rate * 0.5 / Speed(percent: percent).factor) + fixture.renderer.graph.startDelayFrames)
@@ -212,14 +212,14 @@ struct StudioRendererTests {
         }
         // As the player does: every command is followed at once by a look at the position.
         for i in 0..<40 {
-            let speed = Speed(percent: [75, 100, 20, 200, 100, 51][i % 6]), transpose = Transpose(semitones: [0, 2, 0, -3][i % 4])
+            let speed = Speed(percent: [75, 100, 20, 200, 100, 51][i % 6]), pitch = PitchShift(tenths: [0, 2000, 0, -3000][i % 4])
             if i % 3 == 0 { renderer.freeze(); renderer.graph.stop() }
-            if renderer.graph.needsRewire(transpose: transpose, speed: speed) {
-                try renderer.change { $0.setSpeed(speed); $0.setTranspose(transpose) }
+            if renderer.graph.needsRewire(pitch: pitch, speed: speed) {
+                try renderer.change { $0.setSpeed(speed); $0.setPitch(pitch) }
             } else {
                 renderer.freeze()
                 renderer.graph.setSpeed(speed)
-                renderer.graph.setTranspose(transpose)
+                renderer.graph.setPitch(pitch)
             }
             #expect((renderer.heardFrames ?? 0) >= 0)
             try renderer.start(from: AVAudioFramePosition(i * 1000))

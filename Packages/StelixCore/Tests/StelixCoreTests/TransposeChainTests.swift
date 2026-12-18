@@ -27,7 +27,7 @@ struct TransposeChainTests {
 
     @Test func silentForTheLatencyThenRampsIn() {
         let rate = 48_000.0
-        let chain = TransposeChain(shifter: FakeShifter(latency: 300), sampleRate: rate, semitones: 3)
+        let chain = TransposeChain(shifter: FakeShifter(latency: 300), sampleRate: rate, pitch: PitchShift(tenths: 3000))
         let frames = 6000
         let rest = [Float](repeating: 0.5, count: frames * 2)
         let out = Self.run(chain, drums: [Float](repeating: 0, count: frames * 2), rest: rest)
@@ -42,9 +42,9 @@ struct TransposeChainTests {
         let rate = 48_000.0, frames = 10_000
         let click = AudioTestSignals.click(frames: frames, at: 5000, rate: rate)
         let silence = [Float](repeating: 0, count: frames * 2)
-        let drumsOnly = Self.run(TransposeChain(shifter: FakeShifter(latency: 300), sampleRate: rate, semitones: 3),
+        let drumsOnly = Self.run(TransposeChain(shifter: FakeShifter(latency: 300), sampleRate: rate, pitch: PitchShift(tenths: 3000)),
                                  drums: click, rest: silence)
-        let restOnly = Self.run(TransposeChain(shifter: FakeShifter(latency: 300), sampleRate: rate, semitones: 3),
+        let restOnly = Self.run(TransposeChain(shifter: FakeShifter(latency: 300), sampleRate: rate, pitch: PitchShift(tenths: 3000)),
                                 drums: silence, rest: click)
         #expect(AudioTestSignals.onset(drumsOnly, rate: rate) == AudioTestSignals.onset(restOnly, rate: rate))
         #expect(AudioTestSignals.onset(drumsOnly, rate: rate) == AudioTestSignals.onset(click, rate: rate).map { $0 + 300 })
@@ -54,8 +54,9 @@ struct TransposeChainTests {
         let frames = Int(rate * 2)
         let click = AudioTestSignals.click(frames: frames, at: Int(rate), rate: rate)
         let silence = [Float](repeating: 0, count: frames * 2)
-        let drumsOnly = Self.run(try TransposeChain(sampleRate: rate, semitones: semitones), drums: click, rest: silence)
-        let restOnly = Self.run(try TransposeChain(sampleRate: rate, semitones: semitones), drums: silence, rest: click)
+        let pitch = PitchShift(tenths: semitones * 1000)
+        let drumsOnly = Self.run(try TransposeChain(sampleRate: rate, pitch: pitch), drums: click, rest: silence)
+        let restOnly = Self.run(try TransposeChain(sampleRate: rate, pitch: pitch), drums: silence, rest: click)
         let d = try #require(AudioTestSignals.onset(drumsOnly, rate: rate))
         let r = try #require(AudioTestSignals.onset(restOnly, rate: rate))
         return abs(d - r)
@@ -72,32 +73,54 @@ struct TransposeChainTests {
 
     @Test func retuneReachesTheShifter() {
         let fake = FakeShifter(latency: 300)
-        let chain = TransposeChain(shifter: fake, sampleRate: 48_000, semitones: 3)
-        chain.setSemitones(5)
-        chain.setSemitones(5)
-        #expect(fake.calls == [3, 5])
+        let chain = TransposeChain(shifter: fake, sampleRate: 48_000, pitch: PitchShift(tenths: 3000))
+        chain.setPitch(PitchShift(tenths: 5000))
+        chain.setPitch(PitchShift(tenths: 5000))
+        #expect(fake.calls == [300, 500])
+    }
+
+    @Test func setPitchPassesCents() {
+        let fake = FakeShifter(latency: 300)
+        let chain = TransposeChain(shifter: fake, sampleRate: 48_000, pitch: .off)
+        chain.setPitch(PitchShift(tenths: 3318))
+        chain.setPitch(PitchShift(tenths: 3318))
+        #expect(fake.calls == [0, 331.8])
+    }
+
+    @Test func offsetAloneEnters() {
+        #expect(TransposeTransition(from: .off, to: PitchShift(tenths: 320)) == .enter(PitchShift(tenths: 320)))
+        #expect(TransposeTransition(from: PitchShift(tenths: 320), to: .off) == .leave)
+        #expect(TransposeTransition(from: PitchShift(tenths: 3000), to: PitchShift(tenths: 3320))
+                == .retune(PitchShift(tenths: 3320)))
+        #expect(TransposeTransition(from: PitchShift(tenths: 320), to: PitchShift(tenths: 320)) == .none)
     }
 }
 
 struct TransposeTransitionTests {
-    @Test func fromZeroEnters() { #expect(TransposeTransition(from: .off, to: Transpose(semitones: 3)) == .enter(3)) }
-    @Test func toZeroLeaves() { #expect(TransposeTransition(from: Transpose(semitones: 3), to: .off) == .leave) }
+    private static func semitones(_ value: Int) -> PitchShift {
+        PitchShift(transpose: Transpose(semitones: value), offset: .zero)
+    }
+
+    @Test func fromZeroEnters() {
+        #expect(TransposeTransition(from: .off, to: Self.semitones(3)) == .enter(Self.semitones(3)))
+    }
+    @Test func toZeroLeaves() { #expect(TransposeTransition(from: Self.semitones(3), to: .off) == .leave) }
     @Test func betweenValuesRetunes() {
-        #expect(TransposeTransition(from: Transpose(semitones: 3), to: Transpose(semitones: -2)) == .retune(-2))
+        #expect(TransposeTransition(from: Self.semitones(3), to: Self.semitones(-2)) == .retune(Self.semitones(-2)))
     }
     @Test func sameValueDoesNothing() {
-        #expect(TransposeTransition(from: Transpose(semitones: 3), to: Transpose(semitones: 3)) == TransposeTransition.none)
+        #expect(TransposeTransition(from: Self.semitones(3), to: Self.semitones(3)) == TransposeTransition.none)
         #expect(TransposeTransition(from: .off, to: .off) == TransposeTransition.none)
     }
     @Test func quickClicksEndOnTheLastValue() {
-        var current = Transpose.off
+        var current = PitchShift.off
         var steps: [TransposeTransition] = []
         for value in [1, 0, -1] {
-            let next = Transpose(semitones: value)
+            let next = Self.semitones(value)
             steps.append(TransposeTransition(from: current, to: next))
             current = next
         }
-        #expect(steps == [.enter(1), .leave, .enter(-1)])
-        #expect(current.semitones == -1)
+        #expect(steps == [.enter(Self.semitones(1)), .leave, .enter(Self.semitones(-1))])
+        #expect(current == Self.semitones(-1))
     }
 }

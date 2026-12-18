@@ -38,6 +38,8 @@ final class LiveEngine: @unchecked Sendable {
     private var level = LiveLevel.intermediate
     private var mix = StemMix.allOn(Stem.live)
     private var telemetry = false
+    /// The user chose a tuning: the tuning is read with the panel closed too (`LiveTempo`).
+    private var tuningHeld = false
     private var pipeline: LivePipeline?
     private var watcher: DeviceWatcher?
     private var monitor: DispatchSourceTimer?
@@ -81,8 +83,10 @@ final class LiveEngine: @unchecked Sendable {
     /// A delay measurement is in progress: a second request is ignored (it would reset the capture and
     /// give two `.measuredDelay`).
     private var measuring = false
-    /// The transpose asked by the app; every new pipeline is born with it. Back to 0 at every start.
+    /// The transpose and the tuning offset asked by the app; every new pipeline is born with their sum. Back to 0 at
+    /// every start.
     private var transpose = Transpose.off
+    private var pitchOffset = PitchOffset.zero
 
     private var clickSound = ClickSound.standard
 
@@ -129,6 +133,7 @@ final class LiveEngine: @unchecked Sendable {
             recovery = LiveRecovery()
             restretches = 0
             transpose = .off
+            pitchOffset = .zero
             idle = LiveIdleTimer(startedAt: Self.now())
             presence = LiveAudioPresence()
             emit(.live(.warming))
@@ -150,25 +155,36 @@ final class LiveEngine: @unchecked Sendable {
         }
     }
 
-    /// From 0 the transposed path enters, to 0 it leaves (40 ms fade around both); between two values only
-    /// the pitch changes. Without a pipeline the value waits for the next one.
     func setTranspose(_ value: Transpose) {
         control.async { [self] in
             transpose = value
-            guard let pipeline else { return }
-            switch TransposeTransition(from: pipeline.transpose, to: value) {
-            case .none:
-                break
-            case .retune(let semitones):
-                pipeline.setTransposeSemitones(semitones)
-            case .enter(let semitones):
-                guard let chain = makeChain(for: pipeline, semitones: semitones) else { return }
-                fadeAround(pipeline) { pipeline.installTranspose(chain, semitones: semitones) }
-            case .leave:
-                fadeAround(pipeline) {
-                    if !pipeline.removeTranspose() {
-                        engineLog("live: the IOProc did not leave the transpose in time, kept until the pipeline goes")
-                    }
+            applyPitch()
+        }
+    }
+
+    func setPitchOffset(_ value: PitchOffset) {
+        control.async { [self] in
+            pitchOffset = value
+            applyPitch()
+        }
+    }
+
+    /// The transpose and the offset together. From 0 the transposed path enters, to 0 it leaves (40 ms fade around
+    /// both); between two values only the pitch changes. Without a pipeline the value waits for the next one.
+    private func applyPitch() {
+        guard let pipeline else { return }
+        switch TransposeTransition(from: pipeline.pitch, to: PitchShift(transpose: transpose, offset: pitchOffset)) {
+        case .none:
+            break
+        case .retune(let pitch):
+            pipeline.setPitch(pitch)
+        case .enter(let pitch):
+            guard let chain = makeChain(for: pipeline, pitch: pitch) else { return }
+            fadeAround(pipeline) { pipeline.installTranspose(chain, pitch: pitch) }
+        case .leave:
+            fadeAround(pipeline) {
+                if !pipeline.removeTranspose() {
+                    engineLog("live: the IOProc did not leave the transpose in time, kept until the pipeline goes")
                 }
             }
         }
@@ -189,6 +205,10 @@ final class LiveEngine: @unchecked Sendable {
 
     func setTelemetry(_ on: Bool) {
         control.async { [self] in telemetry = on }
+    }
+
+    func holdTuning(_ on: Bool) {
+        control.async { [self] in tuningHeld = on }
     }
 
     /// For 6 s the IOProc copies channel 0 of the tap input and of the mixed output; then, outside
@@ -269,13 +289,13 @@ final class LiveEngine: @unchecked Sendable {
 
     /// The transposed path for `pipeline`, built here and never in the IOProc; `nil` (logged) if the
     /// system's time pitch cannot be created or the model has no drums to keep apart.
-    private func makeChain(for pipeline: LivePipeline, semitones: Int) -> TransposeChain? {
+    private func makeChain(for pipeline: LivePipeline, pitch: PitchShift) -> TransposeChain? {
         guard pipeline.drumsIndex != nil else {
             engineLog("live: no drums stem, transpose unavailable")
             return nil
         }
         do throws(EngineFailure) {
-            return try TransposeChain(sampleRate: pipeline.timing.deviceRate, semitones: semitones)
+            return try TransposeChain(sampleRate: pipeline.timing.deviceRate, pitch: pitch)
         } catch {
             engineLog("live: transpose unavailable (\(error.code))")
             return nil
@@ -420,8 +440,9 @@ final class LiveEngine: @unchecked Sendable {
         let pipeline = LivePipeline(tap: tap, timing: timing, model: model, clickSound: clickSound)
         pipeline.mixer.apply(mix)
         // A rebuild (output, level, a slower Mac) keeps the transpose: the master starts at 0 anyway.
-        if !transpose.isOff, let chain = makeChain(for: pipeline, semitones: transpose.semitones) {
-            pipeline.installTranspose(chain, semitones: transpose.semitones)
+        let pitch = PitchShift(transpose: transpose, offset: pitchOffset)
+        if !pitch.isOff, let chain = makeChain(for: pipeline, pitch: pitch) {
+            pipeline.installTranspose(chain, pitch: pitch)
         }
         if watchdog == nil { watchdog = SilenceWatchdog(sampleRate: tap.format.sampleRate) }
         lastWritten = 0
@@ -674,7 +695,7 @@ final class LiveEngine: @unchecked Sendable {
             }
         }
 
-        tempo?.tick(pipeline: pipeline, playing: pipeline.isRunning, panelOpen: telemetry,
+        tempo?.tick(pipeline: pipeline, playing: pipeline.isRunning, panelOpen: telemetry, tuningHeld: tuningHeld,
                     clickOn: mix.effectiveGain(.click) > 0, peak: (outputIO ?? false) ? peak : 0, now: Self.now())
 
         if pipeline.isRunning, let levels = pipeline.worker.levels(after: lastLevels) {
@@ -735,22 +756,22 @@ final class LivePipeline: @unchecked Sendable {
 
     // MARK: Transpose (on the `control` queue)
 
-    /// The transpose the IOProc plays: `.off` without a chain.
-    var transpose: Transpose {
-        chain == nil ? .off : Transpose(semitones: state.semitones.load(ordering: .relaxed))
+    /// The pitch the IOProc plays: `.off` without a chain.
+    var pitch: PitchShift {
+        chain == nil ? .off : PitchShift(tenths: state.tenths.load(ordering: .relaxed))
     }
 
     /// From the next callback the IOProc takes the transposed path.
-    func installTranspose(_ chain: TransposeChain, semitones: Int) {
+    func installTranspose(_ chain: TransposeChain, pitch: PitchShift) {
         if let old = self.chain { retiredChains.append(old) }
-        state.semitones.store(semitones, ordering: .relaxed)
+        state.tenths.store(pitch.tenths, ordering: .relaxed)
         self.chain = chain
         state.chain.store(Unmanaged.passUnretained(chain).toOpaque(), ordering: .sequentiallyConsistent)
     }
 
     /// The pitch of the chain in use; the IOProc passes it on once per callback.
-    func setTransposeSemitones(_ semitones: Int) {
-        state.semitones.store(semitones, ordering: .relaxed)
+    func setPitch(_ pitch: PitchShift) {
+        state.tenths.store(pitch.tenths, ordering: .relaxed)
     }
 
     /// Back to the 1.0.0 path. A callback marks `inUse` before reading the chain: once the chain is gone and
@@ -851,7 +872,7 @@ final class LivePipeline: @unchecked Sendable {
                 // Transposed: the drums (with the click) and the rest apart, the rest through the time pitch, the
                 // drums through a delay of the same latency, then the master. No retain here: the pipeline keeps the chain.
                 Unmanaged<TransposeChain>.fromOpaque(transposed)._withUnsafeGuaranteedRef { chain in
-                    chain.setSemitones(state.semitones.load(ordering: .relaxed))
+                    chain.setPitch(PitchShift(tenths: state.tenths.load(ordering: .relaxed)))
                     var done = 0
                     while done < frames {
                         let n = min(frames - done, state.maxFrames)
@@ -869,7 +890,7 @@ final class LivePipeline: @unchecked Sendable {
                     state.extraDelay.store(chain.latencyFrames, ordering: .relaxed)
                 }
             } else {
-                // At 0 semitones: the path of 1.0.0.
+                // At pitch 0: the path of 1.0.0.
                 state.extraDelay.store(0, ordering: .relaxed)
                 var done = 0
                 while done < frames {
@@ -918,10 +939,10 @@ private final class RenderState: @unchecked Sendable {
     let captureOut: UnsafeMutablePointer<Float>
     let capturing = Atomic<Bool>(false)
     let captured = Atomic<Int>(0)
-    /// The transposed path (`Unmanaged<TransposeChain>`), `nil` at 0 semitones; its pitch; whether a
-    /// callback may be inside it; its latency while the IOProc uses it.
+    /// The transposed path (`Unmanaged<TransposeChain>`), `nil` at pitch 0; its pitch in tenths of a cent;
+    /// whether a callback may be inside it; its latency while the IOProc uses it.
     let chain = Atomic<UnsafeMutableRawPointer?>(nil)
-    let semitones = Atomic<Int>(0)
+    let tenths = Atomic<Int>(0)
     let inUse = Atomic<Bool>(false)
     let extraDelay = Atomic<Int>(0)
     /// Stereo interleaved, `maxFrames` each: the drums, the rest, their transposed sum.

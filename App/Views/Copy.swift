@@ -137,10 +137,6 @@ enum Copy {
     }
 
     static var speed: String { String(localized: "speed.label", defaultValue: "Speed") }
-    /// In the Live's Speed box: the Live plays what the Mac sends, it cannot slow it down.
-    static var liveSpeedNote: String {
-        String(localized: "live.speedNote", defaultValue: "To slow down, record a clip in Studio")
-    }
     /// Under the Live's click row while the click is on, the second sentence bold, the third on its own line.
     static var liveClickNote: AttributedString {
         AttributedString(localized: "live.clickNote",
@@ -156,6 +152,75 @@ enum Copy {
     static var studioClickNote: AttributedString {
         AttributedString(localized: "studio.clickNote",
                          defaultValue: "Open the Controls section to change meter and tempo.")
+    }
+
+    // MARK: Tuning
+
+    static var tuning: String { String(localized: "tuning.label", defaultValue: "Tuning") }
+
+    /// In place of "Tuning" after a value the field refuses, in Hz: ±50 cents from 440, the same for every song.
+    static func tuningRangeHertz(_ low: Double, _ high: Double) -> String {
+        let low = hertzNumber(low), high = hertzNumber(high)
+        return String(localized: "tuning.range.hertz", defaultValue: "From \(low) to \(high) Hz")
+    }
+
+    /// In place of "Tuning" after a value the field refuses, in cents.
+    static var tuningRangeCents: String {
+        String(localized: "tuning.range.cents", defaultValue: "From −50 to +50 ct")
+    }
+
+    static var tuningUnitHertz: String { String(localized: "tuning.unit.hertz", defaultValue: "Hz") }
+    static var tuningUnitCents: String { String(localized: "tuning.unit.cents", defaultValue: "ct") }
+    /// For VoiceOver, on the unit's two choices.
+    static var tuningUnitSpokenHertz: String { String(localized: "tuning.unit.spoken.hertz", defaultValue: "Hertz") }
+    static var tuningUnitSpokenCents: String { String(localized: "tuning.unit.spoken.cents", defaultValue: "Cents") }
+
+    /// "432 Hz", "432,5 Hz": whole when it is within 0.05 of it, else one decimal in the language's way.
+    static func tuningHertz(_ hertz: Double) -> String { "\(hertzNumber(hertz)) \(tuningUnitHertz)" }
+
+    /// From 440: "+32 ct", "−15 ct" (with the minus sign, U+2212), "0 ct"; a tenth only when it is not whole: "+0,3 ct".
+    static func tuningCents(_ heard: HeardTuning) -> String {
+        (heard.tenths > 0 ? "+" : heard.tenths < 0 ? "\u{2212}" : "") + centsNumber(heard) + " " + tuningUnitCents
+    }
+
+    /// In place of the value while the song's tuning is not known.
+    static var tuningUnknown: String { "\u{2014}" }
+
+    /// The size of the distance from 440, without sign or unit.
+    private static func centsNumber(_ heard: HeardTuning) -> String {
+        let size = abs(heard.cents)
+        return abs(size - size.rounded()) < 0.05 ? String(Int(size.rounded()))
+            : size.formatted(.number.precision(.fractionLength(1)))
+    }
+
+    /// For VoiceOver: "Tuning 432 hertz".
+    static func tuningSpokenHertz(_ hertz: Double) -> String {
+        let value = hertzNumber(hertz)
+        return String(localized: "tuning.spoken.hertz", defaultValue: "Tuning \(value) hertz")
+    }
+
+    /// For VoiceOver: "32 cents above A440", "15 cents below A440", "A440".
+    static func tuningSpokenCents(_ heard: HeardTuning) -> String {
+        let count = centsNumber(heard)
+        if heard.tenths == 0 { return String(localized: "tuning.spoken.cents.at440", defaultValue: "A440") }
+        return heard.tenths > 0
+            ? String(localized: "tuning.spoken.cents.above", defaultValue: "\(count) cents above A440")
+            : String(localized: "tuning.spoken.cents.below", defaultValue: "\(count) cents below A440")
+    }
+
+    /// For VoiceOver, after "Tuning" and in place of the value while the song's could not be read: the control is off.
+    static var tuningUnknownSpoken: String {
+        String(localized: "tuning.unknown.spoken", defaultValue: "Tuning not detected")
+    }
+
+    /// The button that drops the chosen tuning and plays each song as it is, for VoiceOver and its tooltip.
+    static var tuningReset: String {
+        String(localized: "tuning.reset", defaultValue: "Back to the song's tuning")
+    }
+
+    private static func hertzNumber(_ hertz: Double) -> String {
+        abs(hertz - hertz.rounded()) < 0.05 ? String(Int(hertz.rounded()))
+            : hertz.formatted(.number.precision(.fractionLength(1)))
     }
 
     /// The box under the stems with transpose, speed and the click's settings.

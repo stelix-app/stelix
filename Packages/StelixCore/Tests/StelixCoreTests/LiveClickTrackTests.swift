@@ -255,7 +255,7 @@ struct LiveClickTrackTests {
         // Through the chain: delayed by the latency, as the drums are (the rest's time pitch has the same latency),
         // and as it was, not transposed.
         func chained(_ drums: [Float]) -> [Float] {
-            let chain = TransposeChain(shifter: FakeShifter(latency: 300), sampleRate: Self.rate, semitones: 3)
+            let chain = TransposeChain(shifter: FakeShifter(latency: 300), sampleRate: Self.rate, pitch: PitchShift(tenths: 3000))
             var out = [Float](repeating: 0, count: frames * 2)
             let silence = [Float](repeating: 0, count: frames * 2)
             drums.withUnsafeBufferPointer { d in

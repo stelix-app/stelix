@@ -14,7 +14,7 @@ struct AppleTimePitchTests {
     @Test func plusTwelveDoublesTheFrequency() throws {
         let rate = 48_000.0
         let shifter = try AppleTimePitch(sampleRate: rate)
-        shifter.setSemitones(12)
+        shifter.setCents(1200)
         let frames = Int(rate) * 2
         let input = (0..<frames * 2).map { Float(0.5 * sin(2 * Double.pi * 440 * Double($0 / 2) / rate)) }
         let output = AudioTestSignals.blocks(input, block: 512) { shifter.process($0, $1, frames: $2) }
@@ -24,5 +24,16 @@ struct AppleTimePitchTests {
         for f in (half + 1)..<frames where output[(f - 1) * 2] < 0 && output[f * 2] >= 0 { crossings += 1 }
         let hz = Double(crossings) / (Double(frames - half) / rate)
         #expect(abs(hz / 880 - 1) < 0.02, "\(hz) Hz")
+    }
+
+    @Test func centsMoveTheFrequency() throws {
+        let rate = 48_000.0
+        let shifter = try AppleTimePitch(sampleRate: rate)
+        shifter.setCents(31.8)
+        let frames = Int(rate) * 2
+        let input = (0..<frames * 2).map { Float(0.5 * sin(2 * Double.pi * 432 * Double($0 / 2) / rate)) }
+        let output = AudioTestSignals.blocks(input, block: 512) { shifter.process($0, $1, frames: $2) }
+        let hz = AudioTestSignals.frequency(output, rate: rate, from: frames / 2)
+        #expect(abs(hz - 440) <= 0.5, "\(hz) Hz")
     }
 }

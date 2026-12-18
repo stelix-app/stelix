@@ -81,6 +81,12 @@ final class EngineHost: Sendable {
                 // Like the mix: Live and Studio never live in the same engine, the one not active keeps only the value.
                 live.setTranspose(Transpose(semitones: semitones))
                 player.setTranspose(Transpose(semitones: semitones))
+            case .setPitchOffset(let tenths):
+                // Like the transpose: the one not active keeps only the value. Each plays the two together.
+                live.setPitchOffset(PitchOffset(tenths: tenths))
+                player.setPitchOffset(PitchOffset(tenths: tenths))
+            case .holdTuning(let on):
+                live.holdTuning(on)
             case .setSpeed(let percent):
                 // Only the Studio has a speed: the Live cannot play ahead of what the Mac sends.
                 player.setSpeed(Speed(percent: percent))

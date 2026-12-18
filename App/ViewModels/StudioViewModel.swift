@@ -300,6 +300,21 @@ import UniformTypeIdentifiers
     func lowerTranspose() { send(session.setTranspose(session.transpose.lowered())) }
     func setTranspose(_ value: Transpose) { send(session.setTranspose(value)) }
 
+    /// The clip's tuning, read with its stems, to the cent; `nil` while it is not sure.
+    var tuning: Tuning? { session.result?.tuning?.toTheCent }
+    var pitchOffset: PitchOffset { session.pitchOffset }
+    /// The tuning heard: the clip's, moved by the offset; `nil` without a sure reading.
+    var heardTuning: HeardTuning? {
+        tuning.map { HeardTuning(tenths: Int(($0.cents * 10).rounded()) + session.pitchOffset.tenths) }
+    }
+    var tuningChosen: Bool { !session.pitchOffset.isZero }
+    /// The tuning to hear, from the panel: the offset that brings the clip there.
+    func chooseTuning(_ heard: HeardTuning) {
+        guard let tuning else { return }
+        send(session.setPitchOffset(heard.offset(from: tuning)))
+    }
+    func tuningBackToTheSong() { send(session.setPitchOffset(.zero)) }
+
     var speed: Speed { session.speed }
     func raiseSpeed() { send(session.setSpeed(session.speed.raised())) }
     func lowerSpeed() { send(session.setSpeed(session.speed.lowered())) }
@@ -420,21 +435,22 @@ import UniformTypeIdentifiers
     }
 
     /// Copies the stems (and the recording, if they come from there) into a new folder of `~/Music/Stelix`,
-    /// with the current date. The copy runs off the MainActor: 20 minutes are about 2.5 GB. With a transpose
-    /// the stems but the drums are transposed, at another speed all the stems are stretched (the values when
+    /// with the current date. The copy runs off the MainActor: 20 minutes are about 2.5 GB. With a transpose or a
+    /// tuning offset the stems but the drums are moved, at another speed all the stems are stretched (the values when
     /// Save is pressed: they can change meanwhile), with a progress bar and Cancel. Every save of the same stems goes
     /// in their one folder, what changed in each file's name.
     func save() {
         guard session.canSave, !saving, let result = session.result, let source = session.source else { return }
         saving = true
         let transpose = session.transpose
+        let pitchOffset = session.pitchOffset
         let speed = session.speed
         let clickMeter = session.clickMeter
         let clickSettings = session.clickSound
         let soundName = SavedFileName.sound(clickSound.choice, notes: session.clickSound.notes, accent: clickMeter.accent)
         let cancel = SaveCancel()
         saveCancel = cancel
-        saveProgress = transpose.isOff && speed.isNormal ? nil : 0
+        saveProgress = transpose.isOff && pitchOffset.isZero && speed.isNormal ? nil : 0
         let recording: URL?
         let sourceName: String?
         switch source {
@@ -450,8 +466,8 @@ import UniformTypeIdentifiers
         let heardBPM = clickMeter.bpm.map { Copy.clickBPM($0 * speed.factor) }
         let noAccent = Copy.savedNoAccentTag
         let names = Dictionary(uniqueKeysWithValues: Stem.allCases.map {
-            ($0, SavedFileName.name(Copy.savedFileName($0), stem: $0, transpose: transpose, speed: speed,
-                                    clickMeter: clickMeter, heardBPM: heardBPM, noAccent: noAccent,
+            ($0, SavedFileName.name(Copy.savedFileName($0), stem: $0, transpose: transpose, pitchOffset: pitchOffset,
+                                    speed: speed, clickMeter: clickMeter, heardBPM: heardBPM, noAccent: noAccent,
                                     clickSound: soundName))
         })
         let folder = session.stemsFolder.map { URL(fileURLWithPath: $0, isDirectory: true) }
@@ -470,7 +486,8 @@ import UniformTypeIdentifiers
                 do {
                     return .success(try StemSaver.save(result, recording: recording, sourceName: sourceName, date: date,
                                                        names: { names[$0] ?? $0.fileName }, recordingName: recordingName,
-                                                       provenance: provenance, transpose: transpose, speed: speed,
+                                                       provenance: provenance, transpose: transpose,
+                                                       pitchOffset: pitchOffset, speed: speed,
                                                        clickMeter: clickMeter, clickSound: ClickSound(settings: clickSettings),
                                                        into: folder, cancel: cancel,
                                                        progress: progress))
@@ -490,8 +507,8 @@ import UniformTypeIdentifiers
             guard self.session.result == result else { return }
             switch saved {
             case .success(let folder):
-                self.session.markSaved(folder.path, transpose: transpose, speed: speed, clickMeter: clickMeter,
-                                        clickSound: clickSettings)
+                self.session.markSaved(folder.path, transpose: transpose, pitchOffset: pitchOffset, speed: speed,
+                                        clickMeter: clickMeter, clickSound: clickSettings)
             case .failure(let failure): self.session.fail(failure.message)
             }
         }

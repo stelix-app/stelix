@@ -354,25 +354,6 @@ private struct ClickSoundRows: View {
     }
 }
 
-/// A control's name above a short sentence where the control does not apply (the Live's speed), as tall as the
-/// controls beside it.
-struct NoteControl: View {
-    let label: String
-    let text: String
-
-    var body: some View {
-        ControlBox(label: label, refusedLabel: label, refused: false, accessory: { EmptyView() }) {
-            Text(text)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, minHeight: Tokens.controlHeight, alignment: .leading)
-                .padding(.horizontal, Tokens.spaceXS)
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
 /// A control's name above it, in red with the reason after a value it refuses; `accessory` at the right of the name.
 struct ControlBox<Accessory: View, Content: View>: View {
     let label: String
@@ -423,6 +404,8 @@ struct StepperControl<Value: Equatable, Accessory: View>: View {
     let onRaise: () -> Void
     let onLower: () -> Void
     let onSet: (Value) -> Void
+    /// Off, the capsule greys out and takes nothing; the name and the accessory stay.
+    let enabled: Bool
     let accessory: Accessory
 
     @State private var refused = false
@@ -430,7 +413,7 @@ struct StepperControl<Value: Equatable, Accessory: View>: View {
     init(label: String, spokenLabel: String? = nil, rangeLabel: String, value: Value, format: @escaping (Value) -> String,
          parse: @escaping (String) -> Value?, spoken: @escaping (Value) -> String, suffix: String? = nil,
          canRaise: Bool, canLower: Bool, onRaise: @escaping () -> Void, onLower: @escaping () -> Void,
-         onSet: @escaping (Value) -> Void, @ViewBuilder accessory: () -> Accessory) {
+         onSet: @escaping (Value) -> Void, enabled: Bool = true, @ViewBuilder accessory: () -> Accessory) {
         self.label = label
         self.spokenLabel = spokenLabel
         self.rangeLabel = rangeLabel
@@ -444,6 +427,7 @@ struct StepperControl<Value: Equatable, Accessory: View>: View {
         self.onRaise = onRaise
         self.onLower = onLower
         self.onSet = onSet
+        self.enabled = enabled
         self.accessory = accessory()
     }
 
@@ -453,6 +437,7 @@ struct StepperControl<Value: Equatable, Accessory: View>: View {
             CapsuleStepper(label: spokenLabel ?? label, value: value, format: format, parse: parse, spoken: spoken, suffix: suffix,
                            canRaise: canRaise, canLower: canLower, onRaise: onRaise, onLower: onLower, onSet: onSet,
                            refused: $refused)
+                .disabled(!enabled)
         }
     }
 }
@@ -541,9 +526,10 @@ private struct CapsuleStepper<Value: Equatable>: View {
         }
         .modifier(StepperShape(plain: plain))
         .onAppear { show(value) }
-        // The arrows, a new engine, a new clip: the field follows unless typing.
-        .onChange(of: value) { _, now in
-            if !editing || text == shown { show(now) }
+        // The arrows, a new engine, a new clip, and anything else the written value depends on (a song's tuning read
+        // meanwhile, Hz or cents): the field follows unless typing.
+        .onChange(of: format(value)) { _, _ in
+            if !editing || text == shown { show(value) }
         }
     }
 

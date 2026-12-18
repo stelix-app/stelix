@@ -136,6 +136,10 @@ struct MusicAnalysis: Sendable {
     var keys: [KeySpan]?
     /// How many eighths a beat is in 9/8 (`BeatSubdivision`); only for a whole file.
     var eighths: Int?
+    /// The tuning (`TuningScanner`), on every macOS; only for a whole file.
+    var tuning: Tuning?
+    /// The pitch classes behind `tuning`, for `KeyCheck`.
+    var tuningNotes: PitchClassProfile?
 }
 
 @available(macOS 27, *)
@@ -167,30 +171,44 @@ extension KeySpan {
     }
 }
 
-/// The beats and keys of a Studio job's source track, analyzed alongside the separation (a few seconds
-/// against tens). `wait` blocks the calling queue, never the main one.
+/// The beats, keys and tuning of a Studio job's source track, analyzed alongside the separation (a few seconds
+/// against tens). The tuning on every macOS, the beats from macOS 27. `wait` blocks the calling queue, never the main
+/// one.
 final class FileTempo: Sendable {
     private let done = DispatchSemaphore(value: 0)
     private let value = Mutex(MusicAnalysis())
     private let task = Mutex<Task<Void, Never>?>(nil)
 
     init(url: URL) {
-        guard TempoAnalysis.isAvailable else {
-            done.signal()
-            return
-        }
         let began = Date()
         let started = Task.detached(priority: .utility) { [self] in
-            var analysis = await TempoAnalysis.analyze(file: url)
-            if let beats = analysis.beats, !beats.isEmpty, !Task.isCancelled {
-                analysis.eighths = Self.eighths(url: url, beats: beats, bars: analysis.bars)
+            async let reading = Self.tuning(url: url)
+            var analysis = MusicAnalysis()
+            if TempoAnalysis.isAvailable {
+                analysis = await TempoAnalysis.analyze(file: url)
+                if let beats = analysis.beats, !beats.isEmpty, !Task.isCancelled {
+                    analysis.eighths = Self.eighths(url: url, beats: beats, bars: analysis.bars)
+                }
+                engineLog(String(format: "tempo: %d beats, %d key ranges in %.1f s", analysis.beats?.count ?? 0,
+                                 analysis.keys?.count ?? 0, Date().timeIntervalSince(began)))
             }
+            let read = await reading
+            analysis.tuning = read?.tuning
+            analysis.tuningNotes = read?.tuning == nil ? nil : read?.notes
             value.withLock { $0 = analysis }
-            engineLog(String(format: "tempo: %d beats, %d key ranges in %.1f s", analysis.beats?.count ?? 0,
-                             analysis.keys?.count ?? 0, Date().timeIntervalSince(began)))
             done.signal()
         }
         task.withLock { $0 = started }
+    }
+
+    /// The clip's tuning reading (`TuningScanner`); `nil` for a file it cannot read, or after Cancel.
+    private static func tuning(url: URL) -> TuningReading? {
+        let began = Date()
+        guard !Task.isCancelled, let reading = try? TuningScanner.reading(file: url) else { return nil }
+        engineLog(String(format: "tuning: %+.1f ct, conf %.2f, agreement %.1f, %d peaks in %.2f s%@", reading.cents,
+                         reading.confidence, reading.agreement, reading.peaks, Date().timeIntervalSince(began),
+                         reading.tuning == nil ? ", unsure" : ""))
+        return reading
     }
 
     /// On the beats as the click plays them; `nil` for a file that cannot be read.
@@ -207,7 +225,7 @@ final class FileTempo: Sendable {
         return (0..<frames).map { (planar[$0] + planar[frames + $0]) / 2 }
     }
 
-    /// Beats and keys, when the analysis ends; `nil` where it failed.
+    /// Beats, keys and tuning, when the analysis ends; `nil` where it failed.
     func wait() -> MusicAnalysis {
         done.wait()
         done.signal()   // a second call does not block

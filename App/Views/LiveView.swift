@@ -66,8 +66,9 @@ struct LiveView: View {
                                        canRaise: live.transpose.canRaise, canLower: live.transpose.canLower,
                                        onRaise: { live.raiseTranspose() }, onLower: { live.lowerTranspose() },
                                        onSet: { live.setTranspose($0) })
-                        // The Live plays what the Mac sends: no speed, only where to go for it.
-                        NoteControl(label: Copy.speed, text: Copy.liveSpeedNote)
+                        TuningControl(heard: phase == .running ? live.tuning.heard : nil, chosen: live.tuning.isChosen,
+                                      onChoose: { live.chooseTuning($0) },
+                                      onBackToTheSong: { live.tuningBackToTheSong() })
                     }
                     if MusicAnalysis.available {
                         // The Live has no meter of its own to show: "Auto", and the fields start from 4/4.

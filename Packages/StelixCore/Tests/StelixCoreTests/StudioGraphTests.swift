@@ -79,15 +79,17 @@ struct StudioGraphTests {
 
         func rewire(_ transpose: Transpose) throws {
             engine.stop()
-            graph.setTranspose(transpose)
+            graph.setPitch(StudioGraphTests.pitch(transpose))
         }
 
         func rewire(_ transpose: Transpose, _ speed: Speed) throws {
             engine.stop()
-            graph.setTranspose(transpose)
+            graph.setPitch(StudioGraphTests.pitch(transpose))
             graph.setSpeed(speed)
         }
     }
+
+    static func pitch(_ transpose: Transpose) -> PitchShift { PitchShift(transpose: transpose, offset: .zero) }
 
     private static func constant(_ value: Float) -> [Float] { [Float](repeating: value, count: Int(rate) * 2 * 2) }
 
@@ -266,15 +268,21 @@ struct StudioGraphTests {
     @Test func needsRewireOnlyWhenTheShapeChanges() throws {
         let fixture = try Fixture(vocals: Self.constant(0.1), drums: Self.constant(0.2))
         let graph = fixture.graph
-        #expect(graph.needsRewire(transpose: Transpose(semitones: 3), speed: .normal))
+        #expect(graph.needsRewire(pitch: Self.pitch(Transpose(semitones: 3)), speed: .normal))
         try fixture.rewire(Transpose(semitones: 3), .normal)
-        #expect(!graph.needsRewire(transpose: Transpose(semitones: 5), speed: .normal))
-        #expect(graph.needsRewire(transpose: Transpose(semitones: 3), speed: Speed(percent: 75)))
+        #expect(!graph.needsRewire(pitch: Self.pitch(Transpose(semitones: 5)), speed: .normal))
+        #expect(graph.needsRewire(pitch: Self.pitch(Transpose(semitones: 3)), speed: Speed(percent: 75)))
         try fixture.rewire(Transpose(semitones: 3), Speed(percent: 75))
-        #expect(!graph.needsRewire(transpose: .off, speed: Speed(percent: 50)))
+        #expect(!graph.needsRewire(pitch: .off, speed: Speed(percent: 50)))
         try fixture.rewire(.off, Speed(percent: 50))
-        #expect(graph.needsRewire(transpose: .off, speed: .normal))
+        #expect(graph.needsRewire(pitch: .off, speed: .normal))
         #expect(graph.shape == .stretched)
+    }
+
+    @Test func offsetAloneIsTransposed() {
+        #expect(StudioGraph.Shape(pitch: PitchShift(tenths: 320), speed: .normal) == .transposed)
+        #expect(StudioGraph.Shape(pitch: .off, speed: .normal) == .off)
+        #expect(StudioGraph.Shape(pitch: PitchShift(tenths: 320), speed: Speed(percent: 75)) == .stretched)
     }
 
     /// Back to 0 semitones and 100%: the direct sum of 1.0.0 again.

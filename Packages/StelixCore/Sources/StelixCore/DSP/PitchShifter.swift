@@ -3,12 +3,12 @@
 
 import AudioToolbox
 
-/// Changes the pitch of a stereo interleaved signal, keeping its tempo. `process` and `setSemitones`
+/// Changes the pitch of a stereo interleaved signal, keeping its tempo. `process` and `setCents`
 /// run on the audio thread: no allocation, no lock. At most `TransposeChain.maxFrames` frames per call.
 public protocol PitchShifter: AnyObject {
     /// Frames between a sound going in and coming out.
     var latencyFrames: Int { get }
-    func setSemitones(_ semitones: Int)
+    func setCents(_ cents: Double)
     func process(_ input: UnsafePointer<Float>, _ output: UnsafeMutablePointer<Float>, frames: Int)
 }
 
@@ -79,9 +79,9 @@ public final class AppleTimePitch: PitchShifter, @unchecked Sendable {
         for buffer in [inLeft, inRight, outLeft, outRight] { buffer.deallocate() }
     }
 
-    /// Semitones × 100 cents.
-    public func setSemitones(_ semitones: Int) {
-        AudioUnitSetParameter(unit, kNewTimePitchParam_Pitch, kAudioUnitScope_Global, 0, Float(semitones * 100), 0)
+    /// The AU takes the pitch in cents, fractions included.
+    public func setCents(_ cents: Double) {
+        AudioUnitSetParameter(unit, kNewTimePitchParam_Pitch, kAudioUnitScope_Global, 0, Float(cents), 0)
     }
 
     public func process(_ input: UnsafePointer<Float>, _ output: UnsafeMutablePointer<Float>, frames: Int) {

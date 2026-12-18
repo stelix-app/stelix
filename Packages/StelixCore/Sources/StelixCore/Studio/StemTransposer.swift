@@ -23,17 +23,17 @@ public final class SaveCancel: Sendable {
 /// stems: a transposed peak above 0 dBFS is kept, not clipped.
 ///
 /// At another speed (`FileTimeStretch`) the time pitch reads the file by itself, as much as it needs, and
-/// the result is exactly `round(frames ÷ factor)` long; every stem goes through it, the drums with 0
-/// semitones, so they all stay in time.
+/// the result is exactly `round(frames ÷ factor)` long; every stem goes through it, the drums at
+/// pitch 0, so they all stay in time.
 public enum StemTransposer {
     static let blockFrames = 4096
 
     /// `progress` gets the source frames read so far, ending with all of them.
-    public static func transpose(_ source: URL, to destination: URL, semitones: Int, speed: Speed = .normal,
+    public static func transpose(_ source: URL, to destination: URL, cents: Double, speed: Speed = .normal,
                                  cancel: SaveCancel?, progress: (Int) -> Void) throws {
         if cancel?.isCancelled == true { throw CancellationError() }
         guard speed.isNormal else {
-            try FileTimeStretch.run(source, to: destination, semitones: semitones, speed: speed,
+            try FileTimeStretch.run(source, to: destination, cents: cents, speed: speed,
                                     cancel: cancel, progress: progress)
             return
         }
@@ -42,7 +42,7 @@ public enum StemTransposer {
         guard format.channelCount == 2, format.commonFormat == .pcmFormatFloat32 else { throw CocoaError(.fileReadCorruptFile) }
         let rate = format.sampleRate
         let shifter = try AppleTimePitch(sampleRate: rate, maxFrames: blockFrames)
-        shifter.setSemitones(semitones)
+        shifter.setCents(cents)
         let output = try AVAudioFile(forWriting: destination, settings: StemFiles.wavSettings(sampleRate: rate),
                                      commonFormat: .pcmFormatFloat32, interleaved: false)
         guard let readBuffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(blockFrames)),
@@ -109,7 +109,7 @@ final class FileTimeStretch {
     private var readError: (any Error)?
     private let progress: (Int) -> Void
 
-    static func run(_ source: URL, to destination: URL, semitones: Int, speed: Speed,
+    static func run(_ source: URL, to destination: URL, cents: Double, speed: Speed,
                     cancel: SaveCancel?, progress: (Int) -> Void) throws {
         let input = try AVAudioFile(forReading: source)
         let format = input.processingFormat
@@ -121,7 +121,7 @@ final class FileTimeStretch {
         guard let writeBuffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(block))
         else { throw CocoaError(.fileWriteUnknown) }
         try withoutActuallyEscaping(progress) { progress in
-            let stretch = try FileTimeStretch(input: input, semitones: semitones, speed: speed, progress: progress)
+            let stretch = try FileTimeStretch(input: input, cents: cents, speed: speed, progress: progress)
             let wanted = AVAudioFramePosition((Double(input.length) / speed.factor).rounded())
             var skip = StretchLatency.frames(speed: speed, sampleRate: rate) ?? stretch.latencyFrames(rate: rate)
             var written: AVAudioFramePosition = 0
@@ -154,7 +154,7 @@ final class FileTimeStretch {
         }
     }
 
-    private init(input: AVAudioFile, semitones: Int, speed: Speed, progress: @escaping (Int) -> Void) throws {
+    private init(input: AVAudioFile, cents: Double, speed: Speed, progress: @escaping (Int) -> Void) throws {
         self.input = input
         self.progress = progress
         total = input.length
@@ -184,7 +184,7 @@ final class FileTimeStretch {
                                  UInt32(MemoryLayout<AURenderCallbackStruct>.size)),
             AudioUnitInitialize(unit),
             AudioUnitSetParameter(unit, kNewTimePitchParam_Rate, kAudioUnitScope_Global, 0, Float(speed.factor), 0),
-            AudioUnitSetParameter(unit, kNewTimePitchParam_Pitch, kAudioUnitScope_Global, 0, Float(semitones * 100), 0),
+            AudioUnitSetParameter(unit, kNewTimePitchParam_Pitch, kAudioUnitScope_Global, 0, Float(cents), 0),
         ]
         guard statuses.allSatisfy({ $0 == noErr }) else {
             AudioComponentInstanceDispose(unit)
