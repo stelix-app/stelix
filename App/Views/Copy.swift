@@ -785,15 +785,49 @@ enum Copy {
         String(localized: "update.source", defaultValue: "From GitHub. Your models, settings and audio permission stay.")
     }
     static func updateReady(_ version: String) -> String {
-        String(localized: "update.ready", defaultValue: "Stelix \(version) is in Downloads.")
+        String(localized: "update.readyNow", defaultValue: "Stelix \(version) is ready.")
     }
-    static var updateReadyHint: String {
-        String(localized: "update.readyHint",
-               defaultValue: "Quit Stelix, then drag the new one to Applications and choose Replace.")
+    static var updateRestartHint: String {
+        String(localized: "update.restartHint",
+               defaultValue: "Stelix will quit and reopen to complete the update. Save your Studio stems first.")
+    }
+    static var updateAuto: String {
+        String(localized: "update.auto", defaultValue: "Install future updates automatically")
+    }
+    static var updateAutoHint: String {
+        String(localized: "update.autoHint",
+               defaultValue: "Updates download from GitHub and install when you quit Stelix. You can change this in Settings.")
+    }
+    static var updateInstall: String { String(localized: "update.install", defaultValue: "Install and Restart") }
+    static var updateInstalling: String { String(localized: "update.installing", defaultValue: "Installing…") }
+    static func updatePending(_ version: String) -> String {
+        String(localized: "update.pendingTitle", defaultValue: "Stelix \(version) is ready to install")
+    }
+    static func updatePendingSubtitle(_ date: String) -> String {
+        String(localized: "update.pendingSubtitle", defaultValue: "Released on \(date) · already downloaded")
+    }
+    static var updatePendingHint: String {
+        String(localized: "update.pendingHint",
+               defaultValue: "Save your Studio stems before installing. If you choose Later, the update installs when you quit Stelix.")
+    }
+    static var updateCannotReplace: String {
+        String(localized: "update.cannotReplace", defaultValue: "Stelix couldn’t be replaced in Applications.")
+    }
+    static var updateCannotReplaceHint: String {
+        String(localized: "update.cannotReplaceHint",
+               defaultValue: "The DMG is in Downloads. Quit Stelix, drag the new version to Applications and choose Replace.")
     }
     static var updateQuitAndOpen: String { String(localized: "update.quitAndOpen", defaultValue: "Quit and Open the DMG") }
     static var updateLater: String { String(localized: "update.later", defaultValue: "Later") }
     static var updateSkip: String { String(localized: "update.skip", defaultValue: "Skip This Version") }
+
+    static func whatsNewTitle(_ version: String) -> String {
+        String(localized: "whatsNew.title", defaultValue: "What’s New in Stelix \(version)")
+    }
+    static var whatsNewSubtitle: String {
+        String(localized: "whatsNew.subtitle", defaultValue: "Update installed automatically")
+    }
+    static var whatsNewContinue: String { String(localized: "whatsNew.continue", defaultValue: "Continue") }
 
     static func updateFailure(_ failure: UpdateCenter.Failure) -> String {
         switch failure {
@@ -803,12 +837,17 @@ enum Copy {
         case .checksum: modelFailure(.checksum)
         case .verification: String(localized: "update.error.verification",
                                    defaultValue: "This file isn't a genuine Stelix update. It was deleted.")
-        case .write: String(localized: "update.error.write", defaultValue: "Can't save the file in Downloads.")
+        case .write: String(localized: "update.error.write", defaultValue: "Can't save the update. Check your disk space.")
         }
     }
 
-    static var settingsUpdates: String {
-        String(localized: "settings.updates", defaultValue: "Check for updates automatically")
+    static var settingsUpdatePolicy: String { String(localized: "settings.updatePolicy", defaultValue: "Updates") }
+    static func updatePolicy(_ policy: UpdatePolicy) -> String {
+        switch policy {
+        case .install: String(localized: "settings.updatePolicy.install", defaultValue: "Install automatically")
+        case .notify: String(localized: "settings.updatePolicy.notify", defaultValue: "Notify me")
+        case .off: String(localized: "settings.updatePolicy.off", defaultValue: "Don’t check")
+        }
     }
     static var settingsStats: String { String(localized: "settings.stats", defaultValue: "Help improve Stelix") }
     static var settingsStatsDetail: String {

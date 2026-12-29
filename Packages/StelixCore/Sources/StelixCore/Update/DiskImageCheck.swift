@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Gabriele Carsana. See the NOTICE file for the additional terms.
 
+import Darwin
 import Foundation
 import Security
 
-/// Checks a downloaded update before the user opens it.
+/// Checks a downloaded update before it replaces the app, or before the user opens it.
 public protocol DiskImageVerifying: Sendable {
-    /// Throws `DiskImageCheckError` unless the image holds one app signed like this one, at `version`.
-    func verify(_ dmg: URL, version: AppVersion) async throws
+    /// Throws `DiskImageCheckError` unless the image holds one app signed like this one, at `version`; then
+    /// copies that app to `folder` and checks the copy. `folder` has no ".app" in its name: Launch Services
+    /// and the login item must not see a second Stelix. What was there is replaced; on an error nothing
+    /// is left.
+    func stage(_ dmg: URL, version: AppVersion, to folder: URL) async throws
+    /// Throws unless the app in `bundle` is signed like this one and is `version`.
+    func validate(_ bundle: URL, version: AppVersion) throws
 }
 
 public enum DiskImageCheckError: Error, Equatable, Sendable {
@@ -23,6 +29,8 @@ public enum DiskImageCheckError: Error, Equatable, Sendable {
     case signature
     /// The app is signed right but its version isn't the release's.
     case version
+    /// The app is right but can't be copied out of the image (a full disk).
+    case copy
 }
 
 /// A DMG that Stelix downloads itself carries no quarantine, so Gatekeeper never looks at it: this
@@ -57,15 +65,56 @@ public struct DiskImageCheck: DiskImageVerifying {
         return DiskImageCheck(requirement: text as String)
     }
 
-    public func verify(_ dmg: URL, version: AppVersion) async throws {
+    public func stage(_ dmg: URL, version: AppVersion, to folder: URL) async throws {
         let requirement = requirement
         // hdiutil and the signature check of a few hundred MB block for seconds: not on an actor.
         try await Task.detached(priority: .utility) {
-            try Self.check(dmg, version: version, requirement: requirement)
+            let fm = FileManager.default
+            try? fm.removeItem(at: folder)
+            do {
+                try Self.withApp(in: dmg) { app in
+                    try Self.validate(app, version: version, requirement: requirement)
+                    do {
+                        try fm.copyItem(at: app, to: folder)
+                    } catch {
+                        throw DiskImageCheckError.copy
+                    }
+                }
+                try Self.validate(folder, version: version, requirement: requirement)
+            } catch {
+                try? fm.removeItem(at: folder)
+                throw error
+            }
         }.value
     }
 
-    private static func check(_ dmg: URL, version: AppVersion, requirement: String) throws {
+    /// At launch: detaches the images of a check that a quit cut short. The names are read before returning,
+    /// so an image attached later is not touched.
+    @discardableResult
+    public static func detachLeftovers(in folder: URL = FileManager.default.temporaryDirectory) -> Task<Void, Never> {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        let mounts = names.filter { $0.hasPrefix(mountPrefix) }.map { folder.appending(path: $0).path }
+        return Task.detached(priority: .utility) {
+            for mount in mounts {
+                if isMountPoint(mount), hdiutil(["detach", mount]) == nil { _ = hdiutil(["detach", "-force", mount]) }
+                // Only an empty folder goes: never what is in an image still attached.
+                rmdir(mount)
+            }
+        }
+    }
+
+    private static func isMountPoint(_ path: String) -> Bool {
+        var here = stat(), above = stat()
+        return lstat(path, &here) == 0 && here.st_mode & S_IFMT == S_IFDIR
+            && lstat((path as NSString).deletingLastPathComponent, &above) == 0 && here.st_dev != above.st_dev
+    }
+
+    public func validate(_ bundle: URL, version: AppVersion) throws {
+        try Self.validate(bundle, version: version, requirement: requirement)
+    }
+
+    /// Attaches the image, hands its only app to `body` and detaches it, whatever happens.
+    private static func withApp(in dmg: URL, _ body: (URL) throws -> Void) throws {
         let fm = FileManager.default
         let mount = fm.temporaryDirectory.appending(path: mountPrefix + UUID().uuidString)
         do {
@@ -85,8 +134,10 @@ public struct DiskImageCheck: DiskImageVerifying {
         }
 
         guard onlyVolume(attachOutput: attached, mount: mount) else { throw DiskImageCheckError.unexpectedContent }
-        let app = try onlyApp(in: mount)
+        try body(try onlyApp(in: mount))
+    }
 
+    private static func validate(_ app: URL, version: AppVersion, requirement: String) throws {
         var code: SecStaticCode?
         var required: SecRequirement?
         let flags = SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures | kSecCSCheckNestedCode)

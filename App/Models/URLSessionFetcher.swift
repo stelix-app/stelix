@@ -5,7 +5,8 @@ import Foundation
 import StelixCore
 import Synchronization
 
-/// The only download in Stelix: one model file, or the DMG of an update, asked for with a click.
+/// The only download in Stelix: one model file, or the DMG of an update, asked for with a click or, if the
+/// user chose "Install automatically", by the daily check.
 /// Engine and sidecar never see it.
 ///
 /// A data task whose delegate writes each chunk straight to `destination` (in `Models/.downloads`),
@@ -19,6 +20,9 @@ struct URLSessionFetcher: ModelFetcher {
     /// Which URLs and redirects it follows: HTTPS only, plus http://127.0.0.1 for the local test
     /// of updates (`--update-feed`), where the signature check still decides.
     var allows: @Sendable (URL?) -> Bool = ModelFetchPolicy.allows
+    /// For a download nobody clicked: not over a phone's hotspot or in Low Data Mode, where it ends as if
+    /// there were no connection.
+    var quiet = false
 
     func fetch(_ url: URL, expectedSize: Int64, to destination: URL,
                progress: @escaping @Sendable (Int64) -> Void) async throws {
@@ -30,7 +34,8 @@ struct URLSessionFetcher: ModelFetcher {
             throw ModelStoreError.write
         }
         let writer = ChunkWriter(handle: handle, expectedSize: expectedSize, allows: allows, progress: progress)
-        let session = URLSession(configuration: .plain(), delegate: writer, delegateQueue: nil)
+        let configuration = URLSessionConfiguration.plain(quiet: quiet)
+        let session = URLSession(configuration: configuration, delegate: writer, delegateQueue: nil)
         // The session keeps its delegate until it's invalidated.
         defer { session.invalidateAndCancel() }
         var request = URLRequest(url: url)

@@ -7,7 +7,7 @@ import Foundation
 /// (`GET /repos/<owner>/<repo>/releases/latest`, which never returns drafts or pre-releases).
 /// No network here: the app fetches the JSON (`URLSessionReleaseSource`) and this reads it.
 public struct AvailableUpdate: Equatable, Sendable {
-    public struct DiskImage: Equatable, Sendable {
+    public struct DiskImage: Codable, Equatable, Sendable {
         public let name: String
         public let url: URL
         public let size: Int64
@@ -20,8 +20,19 @@ public struct AvailableUpdate: Equatable, Sendable {
     public let notesURL: URL
     public let published: Date?
     public let dmg: DiskImage
-    /// What's new, from the release's `body`: nil when it has nothing to show.
+    /// The release's text as GitHub gives it.
+    public let body: String?
+    /// What's new, from `body`: nil when it has nothing to show.
     public let notes: ReleaseNotes?
+
+    init(version: AppVersion, notesURL: URL, published: Date?, dmg: DiskImage, body: String?) {
+        self.version = version
+        self.notesURL = notesURL
+        self.published = published
+        self.dmg = dmg
+        self.body = body
+        notes = body.flatMap(ReleaseNotes.init(body:))
+    }
 }
 
 public enum GitHubRelease {
@@ -88,7 +99,7 @@ public enum GitHubRelease {
         return AvailableUpdate(
             version: version, notesURL: notes, published: published,
             dmg: .init(name: asset.name, url: url, size: asset.size, sha256: sha256),
-            notes: release.body.flatMap(ReleaseNotes.init(body:)))
+            body: release.body)
     }
 
     /// "sha256:<64 hex>" → the hex, lowercase.

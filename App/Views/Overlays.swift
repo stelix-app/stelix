@@ -91,11 +91,7 @@ struct SettingsOverlay: View {
                 .font(.caption)
             }
             if let updates {
-                Toggle(Copy.settingsUpdates, isOn: Binding(
-                    get: { updates.automatic },
-                    set: { updates.automatic = $0 }
-                ))
-                .toggleStyle(.switch)
+                UpdatePolicyRow(updates: updates)
             }
             if let stats {
                 StatsSettings(stats: stats)
@@ -126,6 +122,40 @@ struct SettingsOverlay: View {
         // No box: like Live and Studio, groups are set apart by space (no card
         // inside a card). The only box in the panel is a banner.
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// "Updates" and its menu: install automatically, notify, or don't check. The menu is as wide as the
+/// choice it shows: a `Picker(.menu)` would take the width of the longest one.
+struct UpdatePolicyRow: View {
+    let updates: UpdateCenter
+
+    var body: some View {
+        HStack(spacing: Tokens.spaceS) {
+            Text(Copy.settingsUpdatePolicy)
+                .accessibilityHidden(true)
+            Menu {
+                Picker(Copy.settingsUpdatePolicy, selection: Binding(
+                    get: { updates.policy },
+                    set: { updates.policy = $0 }
+                )) {
+                    ForEach(UpdatePolicy.allCases, id: \.self) { Text(Copy.updatePolicy($0)).tag($0) }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } label: {
+                HStack(spacing: 6) {
+                    Text(Copy.updatePolicy(updates.policy))
+                    Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                }
+            }
+            .menuStyle(.button)
+            .buttonStyle(.bordered)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel(Copy.settingsUpdatePolicy)
+            .accessibilityValue(Copy.updatePolicy(updates.policy))
+        }
     }
 }
 

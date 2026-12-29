@@ -3316,19 +3316,70 @@
         }
       }
     },
-    "settings.updates": {
+    "settings.updatePolicy": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check for updates automatically"
+            "value": "Updates"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cerca aggiornamenti automaticamente"
+            "value": "Aggiornamenti"
+          }
+        }
+      }
+    },
+    "settings.updatePolicy.install": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install automatically"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installa automaticamente"
+          }
+        }
+      }
+    },
+    "settings.updatePolicy.notify": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notify me"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avvisami"
+          }
+        }
+      }
+    },
+    "settings.updatePolicy.off": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don’t check"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non cercare"
           }
         }
       }
@@ -4574,6 +4625,40 @@
         }
       }
     },
+    "update.auto": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install future updates automatically"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installa automaticamente i prossimi aggiornamenti"
+          }
+        }
+      }
+    },
+    "update.autoHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updates download from GitHub and install when you quit Stelix. You can change this in Settings."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gli aggiornamenti si scaricano da GitHub e si installano quando esci da Stelix. Puoi modificare questa scelta nelle Impostazioni."
+          }
+        }
+      }
+    },
     "update.available": {
       "extractionState": "manual",
       "localizations": {
@@ -4587,6 +4672,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "È disponibile Stelix %@"
+          }
+        }
+      }
+    },
+    "update.cannotReplace": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stelix couldn’t be replaced in Applications."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile sostituire Stelix in Applicazioni."
+          }
+        }
+      }
+    },
+    "update.cannotReplaceHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The DMG is in Downloads. Quit Stelix, drag the new version to Applications and choose Replace."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il DMG è in Download. Esci da Stelix, trascina la nuova versione in Applicazioni e scegli Sostituisci."
           }
         }
       }
@@ -4631,13 +4750,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Can't save the file in Downloads."
+            "value": "Can't save the update. Check your disk space."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non riesco a salvare il file in Download."
+            "value": "Impossibile salvare l’aggiornamento. Controlla lo spazio sul disco."
           }
         }
       }
@@ -4659,6 +4778,40 @@
         }
       }
     },
+    "update.install": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install and Restart"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installa e riavvia"
+          }
+        }
+      }
+    },
+    "update.installing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installing…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installazione in corso…"
+          }
+        }
+      }
+    },
     "update.later": {
       "extractionState": "manual",
       "localizations": {
@@ -4672,6 +4825,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Più tardi"
+          }
+        }
+      }
+    },
+    "update.pendingHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save your Studio stems before installing. If you choose Later, the update installs when you quit Stelix."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salva gli stem dello Studio prima di installare. Con \"Più tardi\" l’aggiornamento si installa quando esci da Stelix."
+          }
+        }
+      }
+    },
+    "update.pendingSubtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Released on %@ · already downloaded"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pubblicata il %@ · già scaricata"
+          }
+        }
+      }
+    },
+    "update.pendingTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stelix %@ is ready to install"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stelix %@ è pronta da installare"
           }
         }
       }
@@ -4693,36 +4897,36 @@
         }
       }
     },
-    "update.ready": {
+    "update.readyNow": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stelix %@ is in Downloads."
+            "value": "Stelix %@ is ready."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stelix %@ è in Download."
+            "value": "Stelix %@ è pronta."
           }
         }
       }
     },
-    "update.readyHint": {
+    "update.restartHint": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quit Stelix, then drag the new one to Applications and choose Replace."
+            "value": "Stelix will quit and reopen to complete the update. Save your Studio stems first."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esci da Stelix, poi trascina la nuova in Applicazioni e scegli Sostituisci."
+            "value": "Stelix si chiuderà e si riaprirà per completare l’aggiornamento. Salva prima gli stem dello Studio."
           }
         }
       }
@@ -5182,6 +5386,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quando vuoi la migliore qualità. Registra quello che suona il Mac o trascina un file: ottieni fino a sei stem, pronti da salvare in WAV."
+          }
+        }
+      }
+    },
+    "whatsNew.continue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continua"
+          }
+        }
+      }
+    },
+    "whatsNew.subtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update installed automatically"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiornamento installato automaticamente"
+          }
+        }
+      }
+    },
+    "whatsNew.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What’s New in Stelix %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Novità di Stelix %@"
           }
         }
       }

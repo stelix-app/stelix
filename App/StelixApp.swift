@@ -19,7 +19,9 @@ import StelixCore
 /// - `--show welcome`: opens the welcome window, seen or not, without counting as having seen it
 ///   (not in a snapshot); `--welcome-slide <1-8>` starts from that slide.
 /// - `--update-feed <url>`: asks this address instead of the repository's latest release, for the
-///   local test of updates (http://127.0.0.1 allowed). The signature check stays.
+///   local test of updates (http://127.0.0.1 allowed). The signature check stays. The folder and the
+///   preferences of the updates are its own, kept from one launch to the next: an update of the real app
+///   waiting to be installed is not touched. Install and Restart opens the app without arguments.
 /// - `--stats-feed <url>`: sends the statistics to this address, on this Mac only (http://127.0.0.1),
 ///   with a made-up key and preferences of their own: the real consent and the real key are not touched.
 struct LaunchOptions {
@@ -87,12 +89,16 @@ struct LaunchOptions {
     private let modeController: ModeController
     private let models: ModelsModel
     private let updates: UpdateCenter?
+    private let updateData: UpdateData
     /// Nil without a key: no consent to ask, no toggle, nothing sent.
     private let stats: StatsCenter?
     private var hourlyTimer: Timer?
     private var updateWindow: UpdateWindowController?
     /// What opens the update window goes through here: it waits for the welcome window to close.
     private var updateGate: UpdateGate?
+    /// What's New, after an update that installed by itself: it waits for the welcome window too.
+    private var whatsNewWindow: UpdateWindowController?
+    private var whatsNewGate: UpdateGate?
     private var welcomeWindow: WelcomeWindowController?
     private let settings = SettingsModel()
     private let panel: PanelController
@@ -100,6 +106,8 @@ struct LaunchOptions {
     private var sigterm: DispatchSourceSignal?
     private var sleepWatcher: SystemSleepWatcher?
     private var isTerminating = false
+    /// Read at launch: after an update has taken its place, nothing is asked of the bundle any more.
+    private let bundleURL = Bundle.main.bundleURL
 
     static func main() {
         signal(SIGPIPE, SIG_IGN)
@@ -154,7 +162,9 @@ struct LaunchOptions {
             })
         let library = ModelLibrary(store: Self.modelStore(options), fetcher: URLSessionFetcher())
         models = ModelsModel(library: library, defaults: defaults)
-        let updates = Self.makeUpdates(options, defaults: defaults)
+        let updateData = Self.updateData(options, defaults: defaults)
+        self.updateData = updateData
+        let updates = Self.makeUpdates(options, data: updateData)
         self.updates = updates
         let stats = Self.makeStats(options, defaults: defaults)
         self.stats = stats
@@ -206,31 +216,58 @@ struct LaunchOptions {
         return ModelStore(destination: empty, sources: [])
     }
 
+    /// Where an update waits to be installed, and the choices about updates.
+    private struct UpdateData {
+        let work: URL
+        let defaults: UserDefaults
+    }
+
+    /// Next to the models: the README's uninstall already removes that folder. A test has its own, or it would
+    /// throw away an update the user's Stelix has ready, or install a test version over it.
+    private static func updateData(_ options: LaunchOptions, defaults: UserDefaults) -> UpdateData {
+        if options.snapshot != nil || options.demoEngine {
+            let work = FileManager.default.temporaryDirectory.appending(path: "Stelix-updates-\(UUID().uuidString)")
+            return UpdateData(work: work, defaults: options.snapshot != nil ? defaults : emptyDefaults("update-demo"))
+        }
+        let folder = URL.applicationSupportDirectory.appending(path: "Stelix")
+        if options.updateFeed != nil {
+            return UpdateData(work: folder.appending(path: "Updates-test"),
+                              defaults: UserDefaults(suiteName: "io.github.stelix-app.stelix.update-test")
+                                  ?? emptyDefaults("update-test"))
+        }
+        return UpdateData(work: folder.appending(path: "Updates"), defaults: defaults)
+    }
+
     /// The update check, or nil while there's nowhere to ask (no public repository yet)
     /// or the app has no version. A snapshot gets a made-up newer release and no network.
-    private static func makeUpdates(_ options: LaunchOptions, defaults: UserDefaults) -> UpdateCenter? {
+    private static func makeUpdates(_ options: LaunchOptions, data: UpdateData) -> UpdateCenter? {
         let info = Bundle.main.infoDictionary
         guard let current = (info?["CFBundleShortVersionString"] as? String).flatMap(AppVersion.init) else { return nil }
         let fm = FileManager.default
         let downloads = fm.urls(for: .downloadsDirectory, in: .userDomainMask).first
             ?? fm.homeDirectoryForCurrentUser.appending(path: "Downloads")
-        // Next to the models: the README's uninstall already removes this folder.
-        let work = URL.applicationSupportDirectory.appending(path: "Stelix/Updates")
         if options.snapshot != nil {
-            // Every snapshot has it (the toggle and Check Now in Settings); only --show update finds one.
+            // Every snapshot has it (the menu and Check Now in Settings); only --show update finds one.
             return UpdateCenter(current: current, source: SnapshotReleaseSource(current: current),
-                                fetcher: URLSessionFetcher(), verifier: nil, defaults: defaults,
-                                downloads: downloads, work: work)
+                                fetcher: URLSessionFetcher(), verifier: nil, installer: nil,
+                                defaults: data.defaults, downloads: downloads, work: data.work)
         }
         guard let feed = options.updateFeed ?? AppInfo.repositoryURL.flatMap(GitHubRelease.latestURL(repository:))
         else { return nil }
         let loopback = options.updateFeed.map(GitHubRelease.isLoopback) ?? false
-        let fetcher = URLSessionFetcher(allows: { url in
+        let allows: @Sendable (URL?) -> Bool = { url in
             ModelFetchPolicy.allows(url) || loopback && url.map(GitHubRelease.isLoopback) == true
-        })
+        }
+        let verifier = DiskImageCheck.runningApp()
+        // The DemoEngine's app never replaces itself: the DMG goes to Downloads.
+        let installer = options.demoEngine ? nil : verifier.map {
+            UpdateInstaller(target: Bundle.main.bundleURL, verifier: $0)
+        }
         return UpdateCenter(current: current, source: URLSessionReleaseSource(url: feed, allowLoopback: loopback),
-                            fetcher: fetcher, verifier: DiskImageCheck.runningApp(), defaults: defaults,
-                            downloads: downloads, work: work, appName: Copy.appName, allowLoopback: loopback)
+                            fetcher: URLSessionFetcher(allows: allows),
+                            quietFetcher: URLSessionFetcher(allows: allows, quiet: true), verifier: verifier,
+                            installer: installer, defaults: data.defaults,
+                            downloads: downloads, work: data.work, appName: Copy.appName, allowLoopback: loopback)
     }
 
     /// The statistics, or nil in a build without a key (only the releases have one). Snapshots and the
@@ -297,7 +334,12 @@ struct LaunchOptions {
         if ownsScratch {
             StudioScratch.clear()
             models.library.clearLeftovers()
-            updates?.clearLeftovers()
+            if let updates {
+                // The record of the update is among the leftovers.
+                prepareWhatsNew(current: updates.current)
+                updates.clearLeftovers()
+                DiskImageCheck.detachLeftovers()
+            }
         }
         statusItem = StatusItemController(panel: panel, controller: modeController, live: live, studio: studio,
                                           library: models.library, updates: updates)
@@ -306,9 +348,16 @@ struct LaunchOptions {
             let gate = UpdateGate(isWanted: { updates.showsDot }, open: { [weak self] in self?.presentUpdate($0) })
             updateGate = gate
             updates.present = { gate.present($0) }
+            // The run loop, never a Task: see `applicationShouldTerminate`.
+            updates.quitToInstall = {
+                RunLoop.main.perform {
+                    MainActor.assumeIsolated { NSApp.terminate(nil) }
+                }
+            }
         }
         // Before the first check for updates, so that its window waits.
         openWelcomeIfNeeded()
+        whatsNewGate?.present(.automatic)
         if ownsScratch { startHourlyChecks() }
         installSigterm()
         if ownsScratch {
@@ -361,6 +410,7 @@ struct LaunchOptions {
             onClose: { [weak self] in
                 self?.welcomeWindow = nil
                 self?.updateGate?.release()
+                self?.whatsNewGate?.release()
             },
             onAnswer: { [weak self] allowed in self?.stats?.answer(allowed) },
             onDone: { [weak self] in
@@ -371,7 +421,17 @@ struct LaunchOptions {
             })
         welcomeWindow = welcome
         updateGate?.hold()
+        whatsNewGate?.hold()
         welcome.show()
+    }
+
+    /// The notes of a version nobody saw installing: their window opens once, after the welcome window if
+    /// there is one.
+    private func prepareWhatsNew(current: AppVersion) {
+        guard let news = WhatsNew.take(work: updateData.work, current: current, defaults: updateData.defaults) else { return }
+        let window = UpdateWindowController(whatsNew: news)
+        whatsNewWindow = window
+        whatsNewGate = UpdateGate(isWanted: { true }, open: { _ in window.show(activating: false) })
     }
 
     /// The update window: by itself without taking the keyboard; from Settings (or Check Now) in
@@ -414,10 +474,42 @@ struct LaunchOptions {
         Task {
             await studio.finishSaving(cancellingTransposed: true)
             await modeController.shutdown()
-            if ownsScratch { StudioScratch.clear() }
+            if ownsScratch {
+                StudioScratch.clear()
+                installUpdate()
+            }
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+
+    /// The last thing before exiting, with the engine and the sidecar gone: a staged update takes the place of
+    /// the app. If the user asked for a restart, a small shell waits for this process to end and opens the
+    /// app, also when the swap failed: then the old one says so.
+    private func installUpdate() {
+        guard let updates else { return }
+        switch updates.installAtQuit() {
+        case .none:
+            return
+        case .installed(let relaunch):
+            Self.log.notice("update installed, relaunch: \(relaunch, privacy: .public)")
+            if relaunch { openAfterExit() }
+        case .failed(let relaunch):
+            Self.log.error("update not installed, relaunch: \(relaunch, privacy: .public)")
+            if relaunch { openAfterExit() }
+        }
+    }
+
+    private func openAfterExit() {
+        let command = UpdateInstaller.relaunch(pid: getpid(), app: bundleURL)
+        let process = Process()
+        process.executableURL = command.tool
+        process.arguments = command.arguments
+        do {
+            try process.run()
+        } catch {
+            Self.log.error("the app can't be opened again")
+        }
     }
 
     /// SIGTERM takes the same path as ⌘Q: engine shut down before exiting.

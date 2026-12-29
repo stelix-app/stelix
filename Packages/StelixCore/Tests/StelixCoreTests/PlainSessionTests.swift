@@ -9,6 +9,15 @@ import Testing
 /// What a request really carries, read by a server on the loopback interface: URLSession adds headers of its own.
 @Suite(.timeLimit(.minutes(1)))
 struct PlainSessionTests {
+    @Test func onlyAQuietSessionStaysOffHotspotsAndLowDataMode() {
+        let quiet = URLSessionConfiguration.plain(quiet: true)
+        #expect(!quiet.allowsExpensiveNetworkAccess)
+        #expect(!quiet.allowsConstrainedNetworkAccess)
+        let clicked = URLSessionConfiguration.plain()
+        #expect(clicked.allowsExpensiveNetworkAccess)
+        #expect(clicked.allowsConstrainedNetworkAccess)
+    }
+
     @Test func theMacsLanguagesStayOut() async throws {
         let head = try await Self.requestHead(URLSessionConfiguration.plain())
         #expect(Self.value("Accept-Language", in: head) == "en")

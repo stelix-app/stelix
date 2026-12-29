@@ -5,21 +5,38 @@ import AppKit
 import StelixCore
 import SwiftUI
 
-/// The window of "Stelix 1.2.0 is available" (`UpdateWindow`), on the same glass as the panel.
-/// `UpdateCenter.present` opens it: by itself in front of the other apps without taking the
-/// keyboard, or active after a click in Settings. Its close button counts as Later
-/// (`UpdateCenter.windowClosed`). Created once and reused.
+/// The window of "Stelix 1.2.0 is available" (`UpdateWindow`) or of its notes after an update that
+/// installed by itself (`WhatsNewView`), on the same glass as the panel. It opens by itself in front of
+/// the other apps without taking the keyboard, or active after a click in Settings
+/// (`UpdateCenter.present`). Created once and reused.
 @MainActor final class UpdateWindowController: NSObject, NSWindowDelegate {
     private static let cornerRadius: CGFloat = PanelController.cornerRadius
 
-    private let updates: UpdateCenter
+    private let content: (_ close: @escaping () -> Void) -> AnyView
+    private let onShow: () -> Void
+    private let onClose: () -> Void
     private var window: DialogWindow?
     /// The top edge stays where it is when the content grows or shrinks (download, ready…).
     private var size: CGSize = .zero
 
-    init(updates: UpdateCenter) {
-        self.updates = updates
+    private init(content: @escaping (_ close: @escaping () -> Void) -> AnyView, onShow: @escaping () -> Void = {},
+                 onClose: @escaping () -> Void = {}) {
+        self.content = content
+        self.onShow = onShow
+        self.onClose = onClose
     }
+
+    /// The close button counts as Later (`UpdateCenter.windowClosed`).
+    convenience init(updates: UpdateCenter) {
+        self.init(content: { AnyView(UpdateWindow(updates: updates, language: Self.language, close: $0)) },
+                  onShow: { updates.notesShown() }, onClose: { updates.windowClosed() })
+    }
+
+    convenience init(whatsNew news: WhatsNew) {
+        self.init(content: { AnyView(WhatsNewView(news: news, language: Self.language, close: $0)) })
+    }
+
+    private static var language: String? { Bundle.main.preferredLocalizations.first }
 
     func show(activating: Bool) {
         let window: DialogWindow
@@ -37,6 +54,7 @@ import SwiftUI
         } else {
             window.orderFrontRegardless()
         }
+        onShow()
     }
 
     /// Later and Skip This Version: already put off, so the window just goes.
@@ -47,7 +65,7 @@ import SwiftUI
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        updates.windowClosed()
+        onClose()
         return true
     }
 
@@ -76,8 +94,7 @@ import SwiftUI
         window.delegate = self
 
         let root = UpdateWindowRoot(
-            updates: updates, language: Bundle.main.preferredLocalizations.first,
-            close: { [weak self] in self?.hide() },
+            content: content { [weak self] in self?.hide() },
             onSize: { [weak self] size in self?.resize(to: size) })
         let hosting = NSHostingView(rootView: root)
         let background = makePanelBackground(content: hosting, cornerRadius: Self.cornerRadius)
@@ -112,13 +129,11 @@ import SwiftUI
 
 /// Measures the window content and reports it, as `PanelRoot` does for the panel.
 private struct UpdateWindowRoot: View {
-    let updates: UpdateCenter
-    let language: String?
-    let close: () -> Void
+    let content: AnyView
     let onSize: (CGSize) -> Void
 
     var body: some View {
-        UpdateWindow(updates: updates, language: language, close: close)
+        content
             .padding(UpdateWindowController.contentInsets)
             .frame(width: UpdateWindow.width)
             .fixedSize(horizontal: false, vertical: true)

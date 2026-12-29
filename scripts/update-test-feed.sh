@@ -9,7 +9,13 @@
 # Each has latest.json (as GitHub's /releases/latest), the DMG and notes.html. Then:
 #   python3 -m http.server 8765 --bind 127.0.0.1 --directory <output dir>
 #   open <Stelix.app> --args --update-feed http://127.0.0.1:8765/good/latest.json --open-panel original
-# The DMG lands in ~/Downloads: don't drag it to Applications, it is a test build.
+# Install and Restart, or quitting with "Install automatically", replaces the app that is running with the
+# test version: open a copy in another folder, not the one in /Applications. The updates of such a run have
+# their own folder (~/Library/Application Support/Stelix/Updates-test) and preferences
+# (io.github.stelix-app.stelix.update-test); delete both to start over. After the restart Stelix has no
+# arguments: open it again with --update-feed to see what it says of the update.
+# macOS points the login item at the copy opened last: at the end remove the test copy and open the installed one.
+# Only if the app can't be replaced does the DMG land in the Downloads folder: don't drag it to Applications.
 # STELIX_TEST_NOTES=<file.md> uses that file as the release body instead of the built-in sample.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
