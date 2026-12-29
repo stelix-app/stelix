@@ -27,7 +27,6 @@ extension WelcomeSlide {
         case .live: Copy.modeLive
         case .studio: Copy.modeStudio
         case .controls: Copy.welcomeControlsTitle
-        case .click: Copy.name(Stem.click)
         case .menuBar: Copy.welcomeMenuBarTitle
         case .consent: Copy.welcomeConsentTitle
         }
@@ -39,7 +38,6 @@ extension WelcomeSlide {
         case .live: Copy.welcomeLiveText
         case .studio: Copy.welcomeStudioText
         case .controls: Copy.welcomeControlsText
-        case .click: Copy.welcomeClickText
         case .menuBar: Copy.welcomeMenuBarText
         case .consent: [Copy.welcomeConsentText, Copy.welcomeConsentPrivate, Copy.welcomeConsentChange].joined(separator: "\n")
         case .inside: ""
@@ -50,7 +48,6 @@ extension WelcomeSlide {
         switch self {
         case .live: Copy.welcomeLiveNote
         case .controls: Copy.welcomeControlsNote
-        case .click: Copy.welcomeClickNote
         case .consent: Copy.statsLegal
         default: nil
         }
@@ -110,8 +107,10 @@ struct WelcomeLine: View {
 }
 
 /// Title, text and note on the left of a slide, one after the other.
-struct WelcomeText: View {
+struct WelcomeText<Extra: View>: View {
     let slide: WelcomeSlide
+    /// What the slide puts under its text.
+    @ViewBuilder var extra: Extra
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.spaceM) {
@@ -124,12 +123,19 @@ struct WelcomeText: View {
                 WelcomeLine(text: note, size: 12, opacity: 0.45, spacing: 2)
                     .welcomeRise(WelcomeMotion.out(0.7, after: 0.43))
             }
+            extra
         }
         .multilineTextAlignment(.leading)
         .frame(width: WelcomeLayout.textWidth, alignment: .leading)
         .frame(height: WelcomeLayout.slideHeight)
         .offset(x: WelcomeLayout.textLeading)
         .frame(width: WelcomeLayout.window.width, alignment: .leading)
+    }
+}
+
+extension WelcomeText where Extra == EmptyView {
+    init(slide: WelcomeSlide) {
+        self.init(slide: slide) {}
     }
 }
 
@@ -144,6 +150,8 @@ struct WelcomeStage<Content: View>: View {
             .mask { Self.edges }
             .frame(width: WelcomeLayout.window.width, alignment: .trailing)
             .accessibilityHidden(true)
+            // Outside the mask a picture is not seen but would still take the clicks meant for the text's side.
+            .allowsHitTesting(false)
     }
 
     /// Three blurred edges, one over the other, drawn once: left 9 %, top 5 %, bottom 10 %.

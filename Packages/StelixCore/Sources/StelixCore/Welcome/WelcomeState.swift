@@ -5,7 +5,7 @@ import Foundation
 import Observation
 
 public enum WelcomeSlide: Int, CaseIterable, Sendable {
-    case hello, inside, live, studio, controls, click, menuBar, consent
+    case hello, inside, live, studio, controls, menuBar, consent
 }
 
 /// The welcome window's slides and the one on screen. Pure: no window, no animation.

@@ -4999,40 +4999,6 @@
         }
       }
     },
-    "welcome.click.note": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Requires macOS 27."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Richiede macOS 27."
-          }
-        }
-      }
-    },
-    "welcome.click.text": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Play in time with a click that follows the song. Choose the meter and accent, and use the sound you like."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Suona a tempo con un click che segue il brano. Scegli metro e accento, e usa il suono che preferisci."
-          }
-        }
-      }
-    },
     "welcome.consent.allow": {
       "extractionState": "manual",
       "localizations": {
@@ -5141,13 +5107,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "BPM and key detection requires macOS 27."
+            "value": "BPM, key and click require macOS 27."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il rilevamento di BPM e tonalità richiede macOS 27."
+            "value": "BPM, tonalità e click richiedono macOS 27."
           }
         }
       }
@@ -5158,13 +5124,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Too high for your voice? Change the key. Too fast to practice? In Studio, slow it down without changing the pitch."
+            "value": "Too high for your voice? Change the key. Is your instrument not at 440 Hz? Adjust the tuning. In Studio, slow the song down to practice, and the click keeps you in time."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Troppo alta per la tua voce? Cambia tonalità. Troppo veloce da studiare? In Studio la rallenti senza cambiare intonazione."
+            "value": "Troppo alta per la tua voce? Cambia tonalità. Il tuo strumento non è a 440 Hz? Regola l’accordatura. In Studio la rallenti per studiarla, e il click ti tiene a tempo."
           }
         }
       }
@@ -5437,6 +5403,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Novità di Stelix %@"
+          }
+        }
+      }
+    },
+    "welcome.updates": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install updates automatically"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installa automaticamente gli aggiornamenti"
+          }
+        }
+      }
+    },
+    "welcome.updatesHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They download from GitHub and install when you quit Stelix. You can change your mind in Settings."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si scaricano da GitHub e si installano quando esci da Stelix. Puoi cambiare idea nelle Impostazioni."
           }
         }
       }

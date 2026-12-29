@@ -9,7 +9,7 @@ struct SlideStudio: View {
     private static let rows: [(top: CGFloat, height: CGFloat)] = [
         (200, 57), (257, 56), (313, 56), (369, 56), (425, 56), (481, 56), (537, 64),
     ]
-    private static let height: CGFloat = 947
+    private static let height: CGFloat = 1005
     /// What the pictures were cut from: the panel without rows from 90 pt down, the rows from (28, 200).
     private static let panelTop: CGFloat = 90
     private static let rowsOrigin = CGPoint(x: 28, y: 200)
@@ -37,7 +37,7 @@ struct SlideStudio: View {
             }
             .frame(width: WelcomeLayout.captureWidth, height: Self.height, alignment: .topLeading)
             .offset(y: visible ? 0 : 16)
-            .welcomeCamera(x: 203, y: down ? 725 : 342, scale: 1)
+            .welcomeCamera(x: 203, y: down ? 783 : 342, scale: 1)
             .opacity(visible ? 1 : 0)
         }
         .onAppear {

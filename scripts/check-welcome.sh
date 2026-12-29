@@ -12,13 +12,13 @@ fail() { echo "check-welcome: $1" >&2; FAIL=1; }
 
 # Name, width and height in points (as in App/Views/Welcome): the files are @2x.
 PICTURES="live 406 774
-studio-empty 406 857
+studio-empty 406 915
 studio-rows 350 401
-controls-base 328 224
-controls-transposed 328 224
-controls-slow 328 224
-click 406 628
-sound 406 628
+controls-base 328 283
+controls-transposed 328 283
+controls-tuned 328 283
+controls-slow 328 283
+controls-sound 328 283
 original 406 296"
 
 while read -r name width height; do

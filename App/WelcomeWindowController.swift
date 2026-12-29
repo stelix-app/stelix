@@ -9,6 +9,7 @@ import SwiftUI
 /// while it is open: closed, nothing of it stays in memory or moves.
 @MainActor final class WelcomeWindowController: NSObject, NSWindowDelegate {
     private let state: WelcomeState
+    private let autoInstall: AutoInstallChoice?
     /// Closed, whatever closed it.
     private let onClose: () -> Void
     /// Allow (true) or No Thanks, before the window goes. Closed any other way, there is no answer: the close
@@ -18,9 +19,10 @@ import SwiftUI
     private let onDone: () -> Void
     private var window: NSWindow?
 
-    init(state: WelcomeState, onClose: @escaping () -> Void, onAnswer: @escaping (Bool) -> Void,
+    init(state: WelcomeState, autoInstall: AutoInstallChoice?, onClose: @escaping () -> Void, onAnswer: @escaping (Bool) -> Void,
          onDone: @escaping () -> Void) {
         self.state = state
+        self.autoInstall = autoInstall
         self.onClose = onClose
         self.onAnswer = onAnswer
         self.onDone = onDone
@@ -81,7 +83,7 @@ import SwiftUI
 
         let pictures = WelcomePictures(language: Bundle.main.preferredLocalizations.first)
         let hosting = NSHostingView(rootView: WelcomeView(
-            state: state, pictures: pictures,
+            state: state, pictures: pictures, autoInstall: autoInstall,
             done: { [weak self] in self?.finish() },
             answer: { [weak self] allowed in
                 self?.onAnswer(allowed)

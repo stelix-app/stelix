@@ -881,20 +881,22 @@ enum Copy {
     }
     static var welcomeControlsTitle: String { String(localized: "welcome.controls.title", defaultValue: "Controls") }
     static var welcomeControlsText: String {
-        String(localized: "welcome.controls.text", defaultValue: "Too high for your voice? Change the key. Too fast to practice? In Studio, slow it down without changing the pitch.")
+        String(localized: "welcome.controls.text", defaultValue: "Too high for your voice? Change the key. Is your instrument not at 440 Hz? Adjust the tuning. In Studio, slow the song down to practice, and the click keeps you in time.")
     }
     static var welcomeControlsNote: String {
-        String(localized: "welcome.controls.note", defaultValue: "BPM and key detection requires macOS 27.")
+        String(localized: "welcome.controls.note", defaultValue: "BPM, key and click require macOS 27.")
     }
-    static var welcomeClickText: String {
-        String(localized: "welcome.click.text", defaultValue: "Play in time with a click that follows the song. Choose the meter and accent, and use the sound you like.")
-    }
-    static var welcomeClickNote: String { String(localized: "welcome.click.note", defaultValue: "Requires macOS 27.") }
     static var welcomeMenuBarTitle: String {
         String(localized: "welcome.menuBar.title", defaultValue: "Always within reach")
     }
     static var welcomeMenuBarText: String {
         String(localized: "welcome.menuBar.text", defaultValue: "Find Stelix at the top, in the menu bar. When you don’t need it, switch to Original: your Mac sounds as usual.")
+    }
+    static var welcomeUpdates: String {
+        String(localized: "welcome.updates", defaultValue: "Install updates automatically")
+    }
+    static var welcomeUpdatesHint: String {
+        String(localized: "welcome.updatesHint", defaultValue: "They download from GitHub and install when you quit Stelix. You can change your mind in Settings.")
     }
     static var welcomeConsentTitle: String {
         String(localized: "welcome.consent.title", defaultValue: "Help improve Stelix")

@@ -7,13 +7,13 @@ import Testing
 @MainActor struct WelcomeStateTests {
     @Test func withoutConsentTheLastIsTheMenuBar() {
         let slides = WelcomeState(consent: false).slides
-        #expect(slides.count == 7)
+        #expect(slides.count == 6)
         #expect(slides.last == .menuBar)
     }
 
     @Test func withConsentItIsTheLast() {
         let slides = WelcomeState(consent: true).slides
-        #expect(slides.count == 8)
+        #expect(slides.count == 7)
         #expect(slides.last == .consent)
     }
 
@@ -26,11 +26,11 @@ import Testing
     @Test func nextGoesInOrder() {
         let state = WelcomeState(consent: true)
         var seen: [WelcomeSlide] = [state.slide]
-        for _ in 0..<7 {
+        for _ in 0..<6 {
             state.next()
             seen.append(state.slide)
         }
-        #expect(seen == [.hello, .inside, .live, .studio, .controls, .click, .menuBar, .consent])
+        #expect(seen == [.hello, .inside, .live, .studio, .controls, .menuBar, .consent])
     }
 
     @Test func nextNeverPassesTheLast() {
@@ -72,10 +72,10 @@ import Testing
 
     @Test func showJumpsToASlideThatExists() {
         let state = WelcomeState(consent: false)
-        state.show(.click)
-        #expect(state.slide == .click)
+        state.show(.controls)
+        #expect(state.slide == .controls)
         state.show(.consent)
-        #expect(state.slide == .click)
+        #expect(state.slide == .controls)
     }
 
     /// Done stands where Next was: someone clicking fast through the slides would close the window
@@ -205,7 +205,7 @@ import Testing
     }
 
     /// Closing before the consent asks it first, as Skip does; on it, closes with no answer.
-    @Test(arguments: 0..<7) func closingBeforeTheConsentGoesToIt(_ slide: Int) {
+    @Test(arguments: 0..<6) func closingBeforeTheConsentGoesToIt(_ slide: Int) {
         var time = 100.0
         let state = WelcomeState(consent: true, now: { time })
         for _ in 0..<slide { state.next() }

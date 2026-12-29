@@ -2,11 +2,13 @@
 // Copyright (C) 2026 Gabriele Carsana. See the NOTICE file for the additional terms.
 
 import AppKit
+import StelixCore
 import SwiftUI
 
-/// 7. From close to Stelix's icon, the menu bar gets smaller; then the panel opens under it.
+/// 6. From close to Stelix's icon, the menu bar gets smaller; then the panel opens under it.
 struct SlideMenuBar: View {
     let pictures: WelcomePictures
+    let autoInstall: AutoInstallChoice?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible = false
     @State private var away = false
@@ -20,7 +22,13 @@ struct SlideMenuBar: View {
     var body: some View {
         let iconX = Self.stage.width - (MenuBar.width - bar.iconCenter) * Self.small
         let panelX = max(30, min(Self.stage.width - 400, iconX - WelcomeLayout.captureWidth / 2))
-        WelcomeText(slide: .menuBar)
+        WelcomeText(slide: .menuBar) {
+            if let autoInstall {
+                checkbox(autoInstall)
+                    .padding(.top, 6)
+                    .welcomeRise(WelcomeMotion.out(0.7, after: 0.43))
+            }
+        }
         WelcomeStage {
             WelcomePicture(pictures: pictures, name: "original")
                 .scaleEffect(open ? 1 : 0.92, anchor: UnitPoint(x: (iconX - panelX) / WelcomeLayout.captureWidth, y: 0))
@@ -39,6 +47,17 @@ struct SlideMenuBar: View {
             play(WelcomeMotion.soft(2.432, after: 1.518)) { away = true }
             play(WelcomeMotion.out(1, after: 3.3)) { open = true }
         }
+    }
+
+    /// Empty until the user checks it: the updates never install by themselves without that.
+    private func checkbox(_ choice: AutoInstallChoice) -> some View {
+        Toggle(isOn: Binding(get: { choice.isOn }, set: { choice.isOn = $0 })) {
+            VStack(alignment: .leading, spacing: 3) {
+                WelcomeLine(text: Copy.welcomeUpdates, size: 13.5)
+                WelcomeLine(text: Copy.welcomeUpdatesHint, size: 12, opacity: 0.45, spacing: 2)
+            }
+        }
+        .toggleStyle(.checkbox)
     }
 }
 

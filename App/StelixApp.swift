@@ -17,7 +17,7 @@ import StelixCore
 ///   Settings with "Stelix X available" for a made-up newer version (the update window is a window
 ///   of its own: it is looked at live, with `scripts/update-test-feed.sh`).
 /// - `--show welcome`: opens the welcome window, seen or not, without counting as having seen it
-///   (not in a snapshot); `--welcome-slide <1-8>` starts from that slide.
+///   (not in a snapshot); `--welcome-slide <1-7>` starts from that slide.
 /// - `--update-feed <url>`: asks this address instead of the repository's latest release, for the
 ///   local test of updates (http://127.0.0.1 allowed). The signature check stays. The folder and the
 ///   preferences of the updates are its own, kept from one launch to the next: an update of the real app
@@ -407,6 +407,7 @@ struct LaunchOptions {
         if let number = options.welcomeSlide, let slide = WelcomeSlide(rawValue: number - 1) { state.show(slide) }
         let welcome = WelcomeWindowController(
             state: state,
+            autoInstall: AutoInstallChoice(updates: updates),
             onClose: { [weak self] in
                 self?.welcomeWindow = nil
                 self?.updateGate?.release()

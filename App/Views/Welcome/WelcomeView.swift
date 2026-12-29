@@ -10,6 +10,8 @@ import SwiftUI
 struct WelcomeView: View {
     let state: WelcomeState
     let pictures: WelcomePictures
+    /// Nil where there is no checkbox to show.
+    let autoInstall: AutoInstallChoice?
     /// Done, or Skip with no consent to go to: the window closes and the panel opens.
     let done: () -> Void
     /// Allow or No Thanks: the same, with the answer.
@@ -18,7 +20,7 @@ struct WelcomeView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             WelcomeBackdrop()
-            WelcomeSlideView(slide: state.slide, pictures: pictures)
+            WelcomeSlideView(slide: state.slide, pictures: pictures, autoInstall: autoInstall)
                 // The slide that goes takes its motion with it.
                 .id(state.slide)
                 .transition(.identity)
@@ -39,7 +41,10 @@ struct WelcomeView: View {
     }
 
     private func announce(_ slide: WelcomeSlide) {
-        var spoken = AttributedString(slide.spoken)
+        var lines = [slide.spoken]
+        // The checkbox is part of what the slide offers: Return would pass it by unheard.
+        if slide == .menuBar, autoInstall != nil { lines += [Copy.welcomeUpdates, Copy.welcomeUpdatesHint] }
+        var spoken = AttributedString(lines.joined(separator: "\n"))
         spoken.accessibilitySpeechAnnouncementPriority = .high
         AccessibilityNotification.Announcement(spoken).post()
     }
@@ -137,6 +142,7 @@ struct WelcomeView: View {
 private struct WelcomeSlideView: View {
     let slide: WelcomeSlide
     let pictures: WelcomePictures
+    let autoInstall: AutoInstallChoice?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible = false
 
@@ -148,8 +154,7 @@ private struct WelcomeSlideView: View {
             case .live: SlideLive(pictures: pictures)
             case .studio: SlideStudio(pictures: pictures)
             case .controls: SlideControls(pictures: pictures)
-            case .click: SlideClick(pictures: pictures)
-            case .menuBar: SlideMenuBar(pictures: pictures)
+            case .menuBar: SlideMenuBar(pictures: pictures, autoInstall: autoInstall)
             case .consent: SlideConsent()
             }
         }
