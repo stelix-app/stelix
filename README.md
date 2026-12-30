@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/hero.png" alt="Three Stelix panels. Original: Stelix is asleep and the Mac sounds as usual. Live: the Intermediate model, 0.98 seconds behind, four stems and the click with their volume sliders, and the Controls box with the BPM and the key. Studio: a recording separated at the Pro level into six stems and the click, each with its slider and waveform, with the Controls box and the Save button.">
+  <img src="assets/hero.png" alt="Three Stelix panels. Original: Stelix is asleep and the Mac sounds as usual. Live: the Intermediate model, 0.98 seconds behind, four stems and the click with their volume sliders, and the Controls box open, with the BPM, the key, the transpose, the tuning at 432 Hz and the click's settings. Studio: a recording separated at the Pro level into six stems and the click, each with its slider and waveform, with the same controls plus the speed, and the Save button.">
 </p>
 
 Stelix is an **always-ready** menu bar app for Apple silicon Mac computers that splits the audio of your Mac into stems: vocals, drums, bass and the rest. It does it **live**, while the music plays, or from a recording or a file, with higher quality and six stems.
