@@ -31,11 +31,11 @@ struct ModelsSection: View {
                     // With one model missing its own row is enough.
                     if library.missing(ModelID.allCases).count > 1, library.notice == nil {
                         Button(Copy.modelDownloadAll) { library.requestDownload(ModelID.allCases) }
-                            .stelixGlassButton()
+                            .buttonStyle(.bordered)
                             .controlSize(.small)
                     }
                     Button(Copy.modelAdd) { models.chooseFile() }
-                        .stelixGlassButton()
+                        .buttonStyle(.bordered)
                         .controlSize(.small)
                         .disabled(library.importing)
                     if library.importing {
@@ -131,7 +131,7 @@ private struct ModelRow: View {
                     } else if library.notice == nil {
                         // While a notice is open, its Download is the only one.
                         Button(Copy.modelDownload) { library.requestDownload([id]) }
-                            .stelixGlassButton()
+                            .buttonStyle(.bordered)
                             .controlSize(.small)
                     }
                 }
