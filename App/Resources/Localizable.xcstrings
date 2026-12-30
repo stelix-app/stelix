@@ -653,13 +653,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Donations are made on Ko-fi, in your browser, and don’t unlock extra features."
+            "value": "Donations are made on Ko-fi, in your browser."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "La donazione avviene su Ko-fi, nel browser, e non sblocca funzioni aggiuntive."
+            "value": "La donazione avviene su Ko-fi, nel browser."
           }
         }
       }

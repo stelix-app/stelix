@@ -837,7 +837,7 @@ enum Copy {
     }
     static var donationCaption: String {
         String(localized: "donation.caption",
-               defaultValue: "Donations are made on Ko-fi, in your browser, and don’t unlock extra features.")
+               defaultValue: "Donations are made on Ko-fi, in your browser.")
     }
     static var donationNotNow: String { String(localized: "donation.notNow", defaultValue: "Not Now") }
     static var donationDonate: String { String(localized: "donation.donate", defaultValue: "Donate") }

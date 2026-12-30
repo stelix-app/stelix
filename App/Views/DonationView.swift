@@ -18,6 +18,8 @@ struct DonationView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+                // Under the header's text, not under the icon.
+                .padding(.leading, ReleaseHeader.iconSize + Tokens.spaceL)
             HStack(spacing: Tokens.spaceS) {
                 Spacer()
                 ReleaseButton(title: Copy.donationNotNow, action: close)

@@ -194,7 +194,7 @@ scripts/test.sh                    # runs the tests
 
 ## ❤️ Support Stelix
 
-Stelix is free and open source. If you find it useful, you can support its development with a donation on [Ko-fi](https://ko-fi.com/gabrielecarsana). Donations don't unlock extra features.
+Stelix is free and open source. If you find it useful, you can support its development with a donation on [Ko-fi](https://ko-fi.com/gabrielecarsana).
 
 ## 🤝 Contributing
 
