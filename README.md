@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/stelix-app/stelix/releases/latest"><b>⬇️ Download the latest version</b></a> · <a href="https://getstelix.com">🌐 getstelix.com</a> · <a href="https://ko-fi.com/gabrielecarsana">❤️ Support Stelix</a>
+  <a href="https://github.com/stelix-app/stelix/releases/latest"><b>⬇️ Download the latest version</b></a> · <a href="https://getstelix.com">🌐 getstelix.com</a>
 </p>
 
 <p align="center">
@@ -193,10 +193,6 @@ scripts/test.sh                    # runs the tests
 - To sign with your own certificate, set `STELIX_SIGN_IDENTITY` to its name. It must be a real certificate, not an ad-hoc signature: macOS ties the audio permission to the certificate, and with an ad-hoc signature it would ask again after every build. The build exits with code 77 if the signature does not pin a certificate.
 - `scripts/release.sh <version> --no-stats` builds a DMG without the statistics, which need a key that is not in the repository.
 - Dependencies are pinned in `Package.resolved` and `sidecar/uv.lock`.
-
-## ❤️ Support Stelix
-
-Stelix is free and open source. If you find it useful, you can support its development with a donation on [Ko-fi](https://ko-fi.com/gabrielecarsana).
 
 ## 🤝 Contributing
 
