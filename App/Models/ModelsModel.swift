@@ -10,6 +10,8 @@ enum AppInfo {
     static let copyrightHolder = "Gabriele Carsana"
     /// The public repository: About shows it and the update check reads its latest release. Nil hides both.
     static let repositoryURL: URL? = URL(string: "https://github.com/stelix-app/stelix")
+    /// Opened in the browser by the donation window and by the link in Settings.
+    static let donationURL = URL(string: "https://ko-fi.com/gabrielecarsana")!
     static let licenseURL = URL(string: "https://www.gnu.org/licenses/gpl-3.0.html")!
 
     /// The app's name and version as the saved stems carry them in their metadata ("Stelix 1.0").

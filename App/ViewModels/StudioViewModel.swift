@@ -593,7 +593,8 @@ import UniformTypeIdentifiers
         return Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
     }
 
-    private var busy: Bool {
+    /// Recording, separating, playing or saving.
+    var busy: Bool {
         StudioExpiry.isBusy(session: session,
                             studioEngineAlive: controller?.selected == .studio && controller?.phase == .active,
                             saving: saving)

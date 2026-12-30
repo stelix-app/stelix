@@ -115,6 +115,20 @@ struct PanelView: View {
     /// Quit is a service command: plain text, no capsule, at the bottom right.
     private var footer: some View {
         HStack(spacing: Tokens.spaceS) {
+            if settings.isOpen, !settings.showsAbout {
+                Button {
+                    settings.donate()
+                } label: {
+                    HStack(spacing: Tokens.spaceXS) {
+                        Image(systemName: "heart")
+                        Text(Copy.donationTitle)
+                    }
+                    .font(Typography.footer)
+                    .foregroundStyle(.secondary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
             Spacer()
             Button {
                 NSApp.terminate(nil)

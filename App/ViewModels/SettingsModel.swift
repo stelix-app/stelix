@@ -13,6 +13,9 @@ import StelixCore
     /// About replaces Settings inside the same overlay; Back returns.
     private(set) var showsAbout = false
 
+    /// "Support Stelix": opens the donation page. Set by the app.
+    @ObservationIgnored var donate: () -> Void = {}
+
     @ObservationIgnored private let login: LaunchAtLogin
 
     init(service: LoginItemService = MainAppLoginItem()) {

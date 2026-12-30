@@ -829,6 +829,19 @@ enum Copy {
     }
     static var whatsNewContinue: String { String(localized: "whatsNew.continue", defaultValue: "Continue") }
 
+    /// The donation window's title, and the link in Settings.
+    static var donationTitle: String { String(localized: "donation.title", defaultValue: "Support Stelix") }
+    static var donationText: String {
+        String(localized: "donation.text",
+               defaultValue: "Stelix is free and open source. If you find it useful, you can support its development with a donation.")
+    }
+    static var donationCaption: String {
+        String(localized: "donation.caption",
+               defaultValue: "Donations are made on Ko-fi, in your browser, and don’t unlock extra features.")
+    }
+    static var donationNotNow: String { String(localized: "donation.notNow", defaultValue: "Not Now") }
+    static var donationDonate: String { String(localized: "donation.donate", defaultValue: "Donate") }
+
     static func updateFailure(_ failure: UpdateCenter.Failure) -> String {
         switch failure {
         case .network: modelFailure(.network)

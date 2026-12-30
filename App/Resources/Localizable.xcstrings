@@ -647,6 +647,91 @@
         }
       }
     },
+    "donation.caption": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Donations are made on Ko-fi, in your browser, and don’t unlock extra features."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La donazione avviene su Ko-fi, nel browser, e non sblocca funzioni aggiuntive."
+          }
+        }
+      }
+    },
+    "donation.donate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Donate"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fai una donazione"
+          }
+        }
+      }
+    },
+    "donation.notNow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Now"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non ora"
+          }
+        }
+      }
+    },
+    "donation.text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stelix is free and open source. If you find it useful, you can support its development with a donation."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stelix è gratuita e open source. Se ti è utile, puoi sostenerne lo sviluppo con una donazione."
+          }
+        }
+      }
+    },
+    "donation.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Support Stelix"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sostieni Stelix"
+          }
+        }
+      }
+    },
     "error.engineStart": {
       "extractionState": "manual",
       "localizations": {

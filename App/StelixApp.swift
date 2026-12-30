@@ -18,6 +18,8 @@ import StelixCore
 ///   of its own: it is looked at live, with `scripts/update-test-feed.sh`).
 /// - `--show welcome`: opens the welcome window, seen or not, without counting as having seen it
 ///   (not in a snapshot); `--welcome-slide <1-7>` starts from that slide.
+/// - `--show donation`: opens the donation window; `--show donation-due`: it opens the first time the panel
+///   closes with nothing going on, as after weeks of use. Preferences of their own, emptied at every launch.
 /// - `--update-feed <url>`: asks this address instead of the repository's latest release, for the
 ///   local test of updates (http://127.0.0.1 allowed). The signature check stays. The folder and the
 ///   preferences of the updates are its own, kept from one launch to the next: an update of the real app
@@ -26,7 +28,8 @@ import StelixCore
 ///   with a made-up key and preferences of their own: the real consent and the real key are not touched.
 struct LaunchOptions {
     enum Show: String {
-        case settings, about, notice, settingsAll = "settings-all", update, welcome
+        case settings, about, notice, settingsAll = "settings-all", update, welcome, donation
+        case donationDue = "donation-due"
     }
 
     var demoEngine = false
@@ -100,6 +103,10 @@ struct LaunchOptions {
     private var whatsNewWindow: UpdateWindowController?
     private var whatsNewGate: UpdateGate?
     private var welcomeWindow: WelcomeWindowController?
+    /// Nil in a snapshot, with the DemoEngine and with a test feed: nothing is counted and the window never opens.
+    private let donation: DonationPrompt?
+    private var donationWindow: UpdateWindowController?
+    private var donationTask: Task<Void, Never>?
     private let settings = SettingsModel()
     private let panel: PanelController
     private var statusItem: StatusItemController?
@@ -168,6 +175,7 @@ struct LaunchOptions {
         self.updates = updates
         let stats = Self.makeStats(options, defaults: defaults)
         self.stats = stats
+        donation = Self.makeDonation(options, defaults: defaults)
         panel = PanelController(controller: modeController, live: live, studio: studio, settings: settings,
                                 models: models, clickSound: clickSound, updates: updates, stats: stats,
                                 defaults: defaults)
@@ -204,7 +212,12 @@ struct LaunchOptions {
         router.live = live
         router.studio = studio
         router.mode = { [modeController] in modeController.selected }
-        modeController.eventSink = { [router] event in router.route(event) }
+        modeController.eventSink = { [router, weak self] event in
+            self?.noteForDonation(event)
+            router.route(event)
+        }
+        panel.onClosed = { [weak self] in self?.considerDonation() }
+        settings.donate = { [weak self] in self?.openDonationPage() }
         // A section change waits for Save: the old engine, on exiting, prunes the temporary folder.
         modeController.beforeStop = { [studio] in await studio.finishSaving() }
     }
@@ -288,6 +301,26 @@ struct LaunchOptions {
                            facts: StatsFacts.current, defaults: defaults)
     }
 
+    /// The rule of the donation window, on the real preferences only when nothing is being tested.
+    private static func makeDonation(_ options: LaunchOptions, defaults: UserDefaults) -> DonationPrompt? {
+        guard options.snapshot == nil else { return nil }
+        if options.show == .donation || options.show == .donationDue {
+            let apart = emptyDefaults("donation-test")
+            guard apart !== UserDefaults.standard else { return nil }
+            if options.show == .donationDue {
+                for day in 0..<DonationPrompt.neededDays {
+                    let date = Date(timeIntervalSinceNow: -DonationPrompt.firstWait - Double(day) * 24 * 3600)
+                    let past = DonationPrompt(defaults: apart, now: { date })
+                    past.launched()
+                    past.used()
+                }
+            }
+            return DonationPrompt(defaults: apart)
+        }
+        guard !options.demoEngine, options.updateFeed == nil, options.statsFeed == nil else { return nil }
+        return DonationPrompt(defaults: defaults)
+    }
+
     private static let openPanelNotification = SingleInstance.openPanelNotification(
         bundleID: Bundle.main.bundleIdentifier ?? "io.github.stelix-app.stelix")
 
@@ -355,6 +388,7 @@ struct LaunchOptions {
                 }
             }
         }
+        donation?.launched()
         // Before the first check for updates, so that its window waits.
         openWelcomeIfNeeded()
         whatsNewGate?.present(.automatic)
@@ -378,6 +412,7 @@ struct LaunchOptions {
             }
         }
 
+        if options.show == .donation, donation != nil { openDonation() }
         if let snapshot = options.snapshot {
             takeSnapshot(of: snapshot.mode, to: snapshot.url)
         } else if let mode = options.openPanel {
@@ -423,6 +458,7 @@ struct LaunchOptions {
         welcomeWindow = welcome
         updateGate?.hold()
         whatsNewGate?.hold()
+        donation?.otherWindowShown()
         welcome.show()
     }
 
@@ -432,7 +468,58 @@ struct LaunchOptions {
         guard let news = WhatsNew.take(work: updateData.work, current: current, defaults: updateData.defaults) else { return }
         let window = UpdateWindowController(whatsNew: news)
         whatsNewWindow = window
-        whatsNewGate = UpdateGate(isWanted: { true }, open: { _ in window.show(activating: false) })
+        whatsNewGate = UpdateGate(isWanted: { true }, open: { [donation] _ in
+            donation?.otherWindowShown()
+            window.show(activating: false)
+        })
+    }
+
+    // MARK: - Donations
+
+    /// What counts as a day of use, and Live turning itself off: with the panel closed, a moment to ask.
+    private func noteForDonation(_ event: Event) {
+        switch event {
+        case .live(.running), .stemsReady: donation?.used()
+        case .live(.stoppedForSilence): considerDonation()
+        default: break
+        }
+    }
+
+    /// The panel has closed, or Live went off by itself. A moment later, so that a panel opened again, or a
+    /// window that made the panel close, comes first.
+    private func considerDonation() {
+        guard donation != nil else { return }
+        donationTask?.cancel()
+        donationTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, let self, self.donation?.isDue == true, self.donationMoment.isFree else { return }
+            self.openDonation()
+        }
+    }
+
+    /// With a file picker open the panel counts as open, even if the menu bar icon has closed it.
+    private var donationMoment: DonationMoment {
+        DonationMoment(panelOpen: panel.isVisible || panel.holdOpen, liveSelected: modeController.selected == .live,
+                       studioBusy: studio.busy, updateWaiting: updates?.showsDot ?? false,
+                       otherWindowOpen: NSApp.windows.contains { $0 is DialogWindow && $0.isVisible },
+                       quitting: isTerminating)
+    }
+
+    /// By itself, without taking the keyboard. Opening it is enough to count as asked: a quit, or a crash,
+    /// doesn't bring it back. An update found meanwhile waits for it to close.
+    private func openDonation() {
+        donation?.asked()
+        updateGate?.hold()
+        let window = donationWindow ?? UpdateWindowController(
+            donate: { [weak self] in self?.openDonationPage() },
+            onClosed: { [weak self] in self?.updateGate?.release() })
+        donationWindow = window
+        window.show(activating: false)
+    }
+
+    private func openDonationPage() {
+        donation?.asked()
+        NSWorkspace.shared.open(AppInfo.donationURL)
     }
 
     /// The update window: by itself without taking the keyboard; from Settings (or Check Now) in
@@ -442,6 +529,7 @@ struct LaunchOptions {
     private func presentUpdate(_ how: UpdateCenter.Presentation) {
         let activate = how == .requested && panel.isVisible
         if activate { panel.hide() }
+        donation?.otherWindowShown()
         updateWindow?.show(activating: activate)
     }
 
@@ -556,7 +644,7 @@ struct LaunchOptions {
             case .live: models.library.requestDownload(ModelCatalog.models(for: live.level))
             case .studio: models.library.requestDownload(ModelCatalog.models(for: studio.level))
             }
-        case .welcome, nil:
+        case .welcome, .donation, .donationDue, nil:
             break
         }
         Task {

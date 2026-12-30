@@ -5,8 +5,8 @@ import AppKit
 import StelixCore
 import SwiftUI
 
-/// The window of "Stelix 1.2.0 is available" (`UpdateWindow`) or of its notes after an update that
-/// installed by itself (`WhatsNewView`), on the same glass as the panel. It opens by itself in front of
+/// The window of "Stelix 1.2.0 is available" (`UpdateWindow`), of its notes after an update that
+/// installed by itself (`WhatsNewView`) or of the donations (`DonationView`), on the same glass as the panel. It opens by itself in front of
 /// the other apps without taking the keyboard, or active after a click in Settings
 /// (`UpdateCenter.present`). Created once and reused.
 @MainActor final class UpdateWindowController: NSObject, NSWindowDelegate {
@@ -34,6 +34,22 @@ import SwiftUI
 
     convenience init(whatsNew news: WhatsNew) {
         self.init(content: { AnyView(WhatsNewView(news: news, language: Self.language, close: $0)) })
+    }
+
+    /// `onClosed`: once each time it closes, whatever closed it.
+    convenience init(donate: @escaping () -> Void, onClosed: @escaping () -> Void) {
+        self.init(content: { hide in
+            let close = {
+                hide()
+                onClosed()
+            }
+            return AnyView(DonationView(
+                donate: {
+                    donate()
+                    close()
+                },
+                close: close))
+        }, onClose: onClosed)
     }
 
     private static var language: String? { Bundle.main.preferredLocalizations.first }

@@ -55,6 +55,8 @@ final class RoundedClipView: NSView {
 
     /// Called when the panel closes by a way other than the menu bar (click outside, Esc).
     var onHide: (() -> Void)?
+    /// The panel has closed, whatever closed it (`onHide` belongs to the menu bar icon).
+    var onClosed: (() -> Void)?
 
     var isVisible: Bool { hosting != nil }
 
@@ -137,6 +139,7 @@ final class RoundedClipView: NSView {
         clickSound.isOpen = false
         controller.panelClosed()
         onHide?()
+        onClosed?()
         if givesBackKeyboard {
             givesBackKeyboard = false
             // On the next turn: the update window, if this makes room for it, has it by then.
