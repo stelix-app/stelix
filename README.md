@@ -15,6 +15,11 @@
 </p>
 
 <p align="center">
+  <a href="https://macmenubar.com/stelix/"><img src="assets/macmenubar-dark.png" height="48" alt="Featured on MacMenuBar"></a>&nbsp;
+  <a href="https://openmacapps.com/apps/stelix/"><img src="https://openmacapps.com/badge-large.svg" height="48" alt="Listed on OpenMacApps"></a>
+</p>
+
+<p align="center">
   <a href="https://github.com/stelix-app/stelix/releases/latest"><b>⬇️ Download the latest version</b></a> · <a href="https://getstelix.com">🌐 getstelix.com</a>
 </p>
 
